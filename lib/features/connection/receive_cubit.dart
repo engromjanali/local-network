@@ -9,7 +9,7 @@ import '../../protocol/constants.dart';
 import '../../protocol/dto/device_info.dart';
 import '../../protocol/dto/file_entry.dart';
 import '../../protocol/dto/session_dto.dart';
-import '../connection/peer_client.dart';
+import 'peer_client.dart';
 import '../discovery/discovered_peer.dart';
 import '../discovery/qr_payload.dart';
 import '../discovery/reachability.dart';
@@ -24,6 +24,7 @@ class ReceiveState {
     this.files = const [],
     this.transfers = const {},
     this.error,
+    this.lockedUntil,
   });
 
   final bool connecting;
@@ -38,12 +39,19 @@ class ReceiveState {
   final Map<String, Transfer> transfers;
   final String? error;
 
+  /// Too many wrong PINs: no new try before this time.
+  final DateTime? lockedUntil;
+
+  /// PIN accepted: the file list is available.
+  bool get connected => peer != null && !needsPin;
+
   ReceiveState copyWith({
     bool? connecting,
     bool? needsPin,
     List<FileEntry>? files,
     Map<String, Transfer>? transfers,
     String? Function()? error,
+    DateTime? Function()? lockedUntil,
   }) => ReceiveState(
     connecting: connecting ?? this.connecting,
     peer: peer,
@@ -52,6 +60,7 @@ class ReceiveState {
     files: files ?? this.files,
     transfers: transfers ?? this.transfers,
     error: error != null ? error() : this.error,
+    lockedUntil: lockedUntil != null ? lockedUntil() : this.lockedUntil,
   );
 }
 
@@ -221,7 +230,13 @@ class ReceiveCubit extends Cubit<ReceiveState> {
     final client = _client;
     final ref = state.peerRef;
     if (client == null || ref == null) return;
-    emit(state.copyWith(connecting: true, error: () => null));
+    emit(
+      state.copyWith(
+        connecting: true,
+        error: () => null,
+        lockedUntil: () => null,
+      ),
+    );
     try {
       await client.openSession(request);
       final files = await client.listFiles();
@@ -230,11 +245,20 @@ class ReceiveCubit extends Cubit<ReceiveState> {
       emit(state.copyWith(connecting: false, needsPin: false, files: files));
       await services.transfers.resumePeer(ref.deviceId);
     } on AppException catch (e) {
-      if (!isClosed) {
-        emit(state.copyWith(connecting: false, error: () => e.message));
-      }
+      if (isClosed) return;
+      final wait = e.retryAfter;
+      emit(
+        state.copyWith(
+          connecting: false,
+          error: () => e.message,
+          lockedUntil: () =>
+              wait == null ? null : DateTime.now().add(Duration(seconds: wait)),
+        ),
+      );
     }
   }
+
+  void clearError() => emit(state.copyWith(error: () => null));
 
   Future<void> refresh() async {
     final client = _client;

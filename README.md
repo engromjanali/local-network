@@ -5,7 +5,7 @@ No cloud, no account, no internet needed.
 
 Full plan: [docs/PLAN.md](docs/PLAN.md).
 
-## Status: Phase 4 (discovery)
+## Status: Phase 5, part 1 (app UI)
 
 Done:
 - Device identity: random device ID + self-signed EC P-256 TLS certificate, stored on first run.
@@ -65,8 +65,29 @@ Phase 4:
   devices from talking to each other (use a hotspot).
 - Discovery pauses while the app is in the background.
 
-Not yet (next phases): final app UI, background service, release builds.
-See docs/PLAN.md §25.
+Phase 5, part 1 (the real app replaces the test screen):
+- First run: welcome, device name, what permissions are for.
+- Bottom tabs: **Nearby**, **Share**, **Transfers**, **Settings**. Devices are
+  looked for only while Nearby is on screen and the app is in front.
+- Nearby: device cards, Scan QR code, Enter address, "Can't find it?" help,
+  network chip. Tapping a device opens a PIN sheet (six boxes, security code,
+  countdown after too many tries), then the device's files.
+- Device files: categories (images, videos, audio, documents, apps, other),
+  sort by name/size/type, select several or all, "Download (n) · size".
+- Share: pick and review files with total size, Start sharing; while sharing:
+  big PIN, QR, address with copy, who's connected (disconnect them), add or
+  remove files, Stop (asks first if people are connected), "no network"
+  banner, and a "Sharing · PIN" bar on the other tabs.
+- Transfers: active and history with filters (all / completed / failed) and a
+  detail screen (sender, times, verified or size-checked, error, actions).
+- Settings: device name, security code, visible to nearby devices, stop
+  sharing automatically (never / 15 min / 1 h), save location, what to do with
+  same-name files, network diagnostics (interfaces and why each is used or
+  not, discovery status, connection test with timing and advice), about.
+
+Next: Phase 5 part 2 (strings in ARB files, "Share → LanShare" from other
+apps, accessibility pass), then Phase 6 (background service, platform
+hardening). See docs/PLAN.md §25.
 Android content-URI streaming (no copy of picked files) still needs a device
 test: picked files without a path are copied to the cache for now.
 
@@ -78,13 +99,18 @@ flutter run            # on device A, then on device B
 ```
 
 1. Put both devices on the same Wi-Fi (or turn on a hotspot on one and join it from the other).
-2. Device A: **Share** → **Add files** → **Start sharing**.
-3. Device B: **Receive**, then one of:
-   - tap device A under **Nearby**, check the security code matches, enter the PIN → **Unlock**;
+2. On both: go through the three welcome screens (give each device a name).
+3. Device A: **Share** → **Pick files** → **Start sharing**.
+4. Device B: **Nearby**, then one of:
+   - tap device A, check the security code matches, type the PIN;
    - **Scan QR code** and point at device A's screen (no PIN needed);
-   - type the address shown on device A (e.g. `192.168.1.10:47213`) → **Connect** → PIN.
-4. Note in `docs/network-tests.md` whether device A showed up under Nearby on that network.
-5. Download a file. "verified" means the SHA-256 matched. Device A lists device B under **Connected**.
+   - **Enter address** shown on device A (e.g. `192.168.1.10:47213`) → PIN.
+5. Pick files → **Download**. Watch progress in **Transfers**.
+6. Note in `docs/network-tests.md` whether device A showed up under Nearby on that network.
+
+"verified" means the SHA-256 matched. Device A lists device B under **Connected**.
+If something doesn't work, **Settings → Network diagnostics** shows what each
+device sees and can test a connection to the other one.
 
 Please record what happens on each network in `docs/network-tests.md`
 (home Wi-Fi, router without internet, Android hotspot both ways, iPhone hotspot,
@@ -103,6 +129,7 @@ flutter test           # unit tests + HTTPS loopback integration tests
 dart run build_runner build   # after changing the database schema
 ```
 
-Code layout follows docs/PLAN.md §8.2: `lib/protocol` (wire DTOs),
-`lib/core` (security, network, utils), `lib/features/*` (hosting, connection,
-transfer, proof screen).
+Code layout follows docs/PLAN.md §8.2: `lib/app` (root, home, services),
+`lib/protocol` (wire DTOs), `lib/core` (security, network, storage, utils),
+`lib/features/*` (onboarding, discovery, connection, hosting, transfer,
+settings, each with its screens and cubits), `lib/shared/widgets`.

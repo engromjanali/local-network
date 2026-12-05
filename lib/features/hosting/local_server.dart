@@ -29,14 +29,16 @@ class LocalServer {
     required this.os,
     SessionManager? sessions,
     TransferSlots? slots,
-    this.appVersion = '0.2.0',
+    this.appVersion = '0.5.0',
     this.maxConnections = 16,
   }) : sessions = sessions ?? SessionManager(),
        slots = slots ?? TransferSlots();
 
   final DeviceIdentity identity;
   final SharedFileRegistry registry;
-  final String deviceName;
+
+  /// Shown in `/v1/info`; can change while sharing.
+  String deviceName;
   final String os;
   final String appVersion;
   final SessionManager sessions;

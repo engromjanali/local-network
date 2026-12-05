@@ -13,15 +13,17 @@ import '../features/connection/peer_connector.dart';
 import '../features/discovery/discovery_service.dart';
 import '../features/discovery/mdns.dart';
 import '../features/discovery/udp_discovery.dart';
+import '../features/settings/settings_cubit.dart';
+import '../features/settings/settings_store.dart';
 import '../features/transfer/downloader.dart';
 import '../features/transfer/transfer_manager.dart';
 
-/// Everything the app needs at startup. A proper DI container comes with the
-/// full app (docs/PLAN.md §8.5); Phase 1 passes this object down.
+/// Everything the app needs at startup, passed down from the root
+/// (docs/PLAN.md §8.5).
 class AppServices {
   AppServices({
     required this.identity,
-    required this.deviceName,
+    required this.settings,
     required this.os,
     required this.downloadsDir,
     required this.partialsDir,
@@ -32,7 +34,11 @@ class AppServices {
   });
 
   final DeviceIdentity identity;
-  final String deviceName;
+
+  /// User settings; [deviceName] comes from here.
+  final SettingsCubit settings;
+
+  String get deviceName => settings.state.deviceName;
   final String os;
 
   /// Where finished downloads go.
@@ -60,6 +66,10 @@ class AppServices {
   static Future<AppServices> load() async {
     final support = await getApplicationSupportDirectory();
     final identity = await IdentityStore(support).loadOrCreate();
+    final settings = SettingsCubit(
+      await PrefsSettingsStore.open(),
+      defaultName: await _deviceName(),
+    );
     final downloadsDir = await _downloadsDir();
     final partialsDir = Directory(p.join(support.path, 'partials'));
     final transfers = TransferManager(
@@ -67,7 +77,11 @@ class AppServices {
       downloader: Downloader(
         downloadsDir: downloadsDir,
         partialsDir: partialsDir,
+        conflictPolicy: settings.state.conflictPolicy,
       ),
+    );
+    settings.stream.listen(
+      (s) => transfers.downloader.conflictPolicy = s.conflictPolicy,
     );
     await transfers.init();
     final network = NetworkMonitor(
@@ -84,7 +98,7 @@ class AppServices {
     );
     return AppServices(
       identity: identity,
-      deviceName: await _deviceName(),
+      settings: settings,
       os: Platform.operatingSystem,
       downloadsDir: downloadsDir,
       partialsDir: partialsDir,

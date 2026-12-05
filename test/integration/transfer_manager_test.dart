@@ -184,12 +184,14 @@ void main() {
       await m.enqueue(peer, c, [files.first]);
       await waitUntil(
         m,
+        // Final state: retries used up, so the message no longer says
+        // "Retrying…" (with attempts == 2 a last retry is still pending).
         (all) =>
             all.single.status == TransferStatus.interrupted &&
-            all.single.attempts == 2,
+            all.single.attempts == 2 &&
+            all.single.errorMessage != 'Connection lost. Retrying…',
       );
-      // Retries are exhausted once one more failure leaves it interrupted with no timer.
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
       final stuck = m.transfers.single;
       expect(stuck.status, TransferStatus.interrupted);
       expect(stuck.transferredBytes, greaterThan(0));

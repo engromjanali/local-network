@@ -9,9 +9,10 @@ import '../../app/app_services.dart';
 import '../../core/network/interface_selector.dart';
 import '../discovery/advert.dart';
 import '../discovery/qr_payload.dart';
-import '../hosting/local_server.dart';
-import '../hosting/session/session_manager.dart';
-import '../hosting/shared_file_registry.dart';
+import '../settings/settings_cubit.dart';
+import 'local_server.dart';
+import 'session/session_manager.dart';
+import 'shared_file_registry.dart';
 
 class HostState {
   const HostState({
@@ -24,6 +25,7 @@ class HostState {
     this.pinLocked = false,
     this.receivers = const [],
     this.qr,
+    this.stopsAt,
   });
 
   final List<SharedFile> files;
@@ -42,7 +44,15 @@ class HostState {
   /// `lanshare://` link shown as a QR code while sharing.
   final String? qr;
 
+  /// When sharing stops by itself (Settings › Auto-stop); null: never.
+  final DateTime? stopsAt;
+
   bool get sharing => port != null;
+
+  /// Sharing, but this device has no local network right now.
+  bool get networkLost => sharing && addresses.isEmpty;
+
+  int get totalBytes => files.fold(0, (sum, f) => sum + f.size);
 
   HostState copyWith({
     List<SharedFile>? files,
@@ -54,6 +64,7 @@ class HostState {
     bool? pinLocked,
     List<ClientSession>? receivers,
     String? Function()? qr,
+    DateTime? Function()? stopsAt,
   }) => HostState(
     files: files ?? this.files,
     addresses: addresses ?? this.addresses,
@@ -64,32 +75,35 @@ class HostState {
     pinLocked: pinLocked ?? this.pinLocked,
     receivers: receivers ?? this.receivers,
     qr: qr != null ? qr() : this.qr,
+    stopsAt: stopsAt != null ? stopsAt() : this.stopsAt,
   );
 }
 
-/// Share side of the Phase 1 test screen.
+/// Host side: picked files, the server, PIN/QR, receivers, advertising.
 class HostCubit extends Cubit<HostState> {
-  HostCubit(this.services)
-    : registry = SharedFileRegistry(),
+  HostCubit(this.services, {SharedFileRegistry? registry})
+    : registry = registry ?? SharedFileRegistry(),
       super(const HostState()) {
     server = LocalServer(
       identity: services.identity,
-      registry: registry,
+      registry: this.registry,
       deviceName: services.deviceName,
       os: services.os,
     );
-    _sessionChanges = server.sessions.changes.listen((_) => _syncSessions());
-    _networkChanges = services.network.changes.listen(
-      (_) => _onNetworkChange(),
-    );
+    _subs
+      ..add(server.sessions.changes.listen((_) => _syncSessions()))
+      ..add(services.network.changes.listen((_) => _setAddresses()))
+      ..add(services.settings.stream.listen(_onSettings));
+    _settings = services.settings.state;
     _setAddresses();
   }
 
   final AppServices services;
   final SharedFileRegistry registry;
   late final LocalServer server;
-  late final StreamSubscription<void> _sessionChanges;
-  late final StreamSubscription<void> _networkChanges;
+  final _subs = <StreamSubscription<Object?>>[];
+  late Settings _settings;
+  Timer? _autoStop;
 
   void _syncSessions() {
     if (isClosed) return;
@@ -125,15 +139,29 @@ class HostCubit extends Cubit<HostState> {
     fingerprintPrefix: AdvertInfo.prefixOf(services.identity.fingerprint),
   );
 
+  /// New addresses: update the QR code. The server listens on all
+  /// interfaces, so it keeps working; discovery re-advertises by itself.
   void _setAddresses() {
     if (isClosed) return;
     emit(state.copyWith(addresses: services.network.current.addresses));
     emit(state.copyWith(qr: _qr));
   }
 
-  /// New addresses: update the QR code. The server listens on all
-  /// interfaces, so it keeps working; discovery re-advertises by itself.
-  void _onNetworkChange() => _setAddresses();
+  Future<void> _onSettings(Settings s) async {
+    final old = _settings;
+    _settings = s;
+    server.deviceName = s.deviceName;
+    final port = state.port;
+    if (port == null) return;
+    if (old.deviceName != s.deviceName || old.visible != s.visible) {
+      emit(state.copyWith(qr: _qr));
+      await _advertise(port);
+    }
+  }
+
+  Future<void> _advertise(int port) => _settings.visible
+      ? services.discovery.advertise(_advert(port))
+      : services.discovery.withdraw();
 
   /// New PIN, e.g. after too many wrong tries. Connected receivers stay.
   void newPin() => server.sessions.newPin();
@@ -146,6 +174,8 @@ class HostCubit extends Cubit<HostState> {
     _setAddresses();
   }
 
+  void clearMessage() => emit(state.copyWith(message: () => null));
+
   Future<void> pickFiles() async {
     emit(state.copyWith(busy: true, message: () => null));
     try {
@@ -156,7 +186,7 @@ class HostCubit extends Cubit<HostState> {
           await registry.add(File(path), displayName: f.name);
         } else {
           // Content URI (Android): copy into our cache for now. Streaming it
-          // directly is the Phase 2 spike (docs/PLAN.md §14.1).
+          // directly is the Phase 6 work (docs/PLAN.md §14.1).
           await services.pickedFilesDir.create(recursive: true);
           final copy = File(
             p.join(
@@ -168,8 +198,10 @@ class HostCubit extends Cubit<HostState> {
           await registry.add(copy, displayName: f.name);
         }
       }
+      if (isClosed) return;
       emit(state.copyWith(files: registry.files, busy: false));
     } on Object {
+      if (isClosed) return;
       emit(
         state.copyWith(
           busy: false,
@@ -202,9 +234,22 @@ class HostCubit extends Cubit<HostState> {
     }
     try {
       final port = await server.start();
-      emit(state.copyWith(port: () => port, busy: false));
+      final limit = _settings.autoStop.duration;
+      emit(
+        state.copyWith(
+          port: () => port,
+          busy: false,
+          stopsAt: () => limit == null ? null : DateTime.now().add(limit),
+        ),
+      );
+      if (limit != null) {
+        _autoStop = Timer(
+          limit,
+          () => stop(message: 'Sharing stopped after ${_span(limit)}.'),
+        );
+      }
       _syncSessions();
-      await services.discovery.advertise(_advert(port));
+      await _advertise(port);
     } on Object {
       emit(
         state.copyWith(
@@ -215,9 +260,16 @@ class HostCubit extends Cubit<HostState> {
     }
   }
 
-  Future<void> stop() async {
+  static String _span(Duration d) => d.inMinutes < 60
+      ? '${d.inMinutes} minutes'
+      : '${d.inHours} ${d.inHours == 1 ? 'hour' : 'hours'}';
+
+  Future<void> stop({String? message}) async {
+    _autoStop?.cancel();
+    _autoStop = null;
     await services.discovery.withdraw();
     await server.stop();
+    if (isClosed) return;
     emit(
       state.copyWith(
         port: () => null,
@@ -225,14 +277,18 @@ class HostCubit extends Cubit<HostState> {
         receivers: const [],
         pinLocked: false,
         qr: () => null,
+        stopsAt: () => null,
+        message: () => message,
       ),
     );
   }
 
   @override
   Future<void> close() async {
-    await _sessionChanges.cancel();
-    await _networkChanges.cancel();
+    _autoStop?.cancel();
+    for (final s in _subs) {
+      await s.cancel();
+    }
     if (state.sharing) await services.discovery.withdraw();
     await server.stop();
     await server.sessions.dispose();

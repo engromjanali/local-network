@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/errors/app_exception.dart';
-import '../transfer/transfer.dart';
-import '../transfer/transfer_manager.dart';
+import 'transfer.dart';
+import 'transfer_manager.dart';
 
 class TransfersState {
   const TransfersState({

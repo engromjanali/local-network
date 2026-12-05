@@ -1,25 +1,9 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_filex/open_filex.dart';
 
 import '../../core/utils/formatters.dart';
-import '../transfer/transfer.dart';
-import 'transfers_cubit.dart';
-
-/// Icon for a MIME type.
-IconData iconFor(String mimeType) {
-  if (mimeType.startsWith('image/')) return Icons.image_outlined;
-  if (mimeType.startsWith('video/')) return Icons.movie_outlined;
-  if (mimeType.startsWith('audio/')) return Icons.audiotrack_outlined;
-  if (mimeType == 'application/vnd.android.package-archive') {
-    return Icons.android;
-  }
-  if (mimeType == 'application/pdf' || mimeType.startsWith('text/')) {
-    return Icons.description_outlined;
-  }
-  if (mimeType.contains('zip')) return Icons.folder_zip_outlined;
-  return Icons.insert_drive_file_outlined;
-}
+import '../../shared/widgets/file_kind.dart';
+import 'transfer.dart';
 
 /// Plain-words status line for a transfer.
 String statusText(Transfer t) {
@@ -31,7 +15,7 @@ String statusText(Transfer t) {
       return 'Sender is busy. Waiting for a free slot…';
     case TransferStatus.transferring:
       final left = t.secondsLeft;
-      final eta = left == null ? '' : ' · ${_duration(left)} left';
+      final eta = left == null ? '' : ' · ${formatDuration(left)} left';
       return '${Formatters.bytes(t.transferredBytes)} / $size · ${Formatters.speed(t.bytesPerSecond)}$eta';
     case TransferStatus.verifying:
       return 'Checking the file…';
@@ -49,7 +33,7 @@ String statusText(Transfer t) {
   }
 }
 
-String _duration(int seconds) {
+String formatDuration(int seconds) {
   if (seconds < 60) return '${seconds}s';
   if (seconds < 3600) return '${seconds ~/ 60} min';
   return '${seconds ~/ 3600} h ${(seconds % 3600) ~/ 60} min';
@@ -64,6 +48,7 @@ class TransferTile extends StatelessWidget {
     this.onResume,
     this.onRetry,
     this.onRemove,
+    this.onTap,
   });
 
   final Transfer transfer;
@@ -73,6 +58,9 @@ class TransferTile extends StatelessWidget {
   /// Start again from zero (failed, verify-failed, expired).
   final VoidCallback? onRetry;
   final VoidCallback? onRemove;
+
+  /// Opens the detail screen.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -127,6 +115,7 @@ class TransferTile extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         ListTile(
+          onTap: onTap,
           leading: Icon(iconFor(t.mimeType)),
           title: Text(t.fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(
@@ -147,64 +136,6 @@ class TransferTile extends StatelessWidget {
                 : t.fraction,
           ),
       ],
-    );
-  }
-}
-
-class TransfersTab extends StatelessWidget {
-  const TransfersTab({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocConsumer<TransfersCubit, TransfersState>(
-      listenWhen: (_, s) => s.message != null,
-      listener: (context, s) =>
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(s.message!))),
-      builder: (context, state) {
-        final cubit = context.read<TransfersCubit>();
-        final theme = Theme.of(context);
-        if (state.active.isEmpty && state.history.isEmpty) {
-          return const Center(child: Text('No transfers yet.'));
-        }
-        return ListView(
-          children: [
-            if (state.active.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Text(
-                  'Active (${state.active.length})',
-                  style: theme.textTheme.titleSmall,
-                ),
-              ),
-              for (final t in state.active)
-                TransferTile(
-                  transfer: t,
-                  onCancel: () => cubit.cancel(t.id),
-                  onResume: () => cubit.resume(t.id),
-                ),
-            ],
-            if (state.history.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text('History', style: theme.textTheme.titleSmall),
-                    ),
-                    TextButton(
-                      onPressed: cubit.clearHistory,
-                      child: const Text('Clear'),
-                    ),
-                  ],
-                ),
-              ),
-              for (final t in state.history)
-                TransferTile(transfer: t, onRemove: () => cubit.remove(t.id)),
-            ],
-          ],
-        );
-      },
     );
   }
 }

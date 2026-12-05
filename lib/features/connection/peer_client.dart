@@ -245,7 +245,13 @@ class PeerClient {
   /// Turns a protocol error body into an [AppException] with the host's message.
   static AppException errorFromResponse(int status, Object? json) {
     final error = ErrorBody.tryParse(json);
-    if (error != null) return AppException(error.code, error.message);
+    if (error != null) {
+      return AppException(
+        error.code,
+        error.message,
+        retryAfter: error.retryAfter,
+      );
+    }
     return AppException(
       AppException.badResponse,
       'The sender replied with error $status.',

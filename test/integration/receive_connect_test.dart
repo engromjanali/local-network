@@ -8,7 +8,7 @@ import 'package:lan_share/features/discovery/qr_payload.dart';
 import 'package:lan_share/features/discovery/reachability.dart';
 import 'package:lan_share/features/hosting/local_server.dart';
 import 'package:lan_share/features/hosting/shared_file_registry.dart';
-import 'package:lan_share/features/proof/receive_cubit.dart';
+import 'package:lan_share/features/connection/receive_cubit.dart';
 import 'package:path/path.dart' as p;
 
 import '../support/test_services.dart';
