@@ -1,0 +1,322 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_filex/open_filex.dart';
+
+import '../../app/app_services.dart';
+import '../../core/security/fingerprint.dart';
+import '../../core/utils/formatters.dart';
+import '../../protocol/dto/file_entry.dart';
+import 'host_cubit.dart';
+import 'receive_cubit.dart';
+
+/// Phase 1 "network proof" screen (docs/PLAN.md §25): share files from one
+/// device, connect to it by IP from another, download over HTTPS.
+class ProofScreen extends StatelessWidget {
+  const ProofScreen({super.key, required this.services});
+
+  final AppServices services;
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (_) => HostCubit(services)),
+        BlocProvider(create: (_) => ReceiveCubit(services)),
+      ],
+      child: DefaultTabController(
+        length: 2,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('LanShare · network test'),
+            bottom: const TabBar(
+              tabs: [
+                Tab(icon: Icon(Icons.upload_file), text: 'Share'),
+                Tab(icon: Icon(Icons.download), text: 'Receive'),
+              ],
+            ),
+          ),
+          body: TabBarView(
+            children: [
+              _ShareTab(services: services),
+              const _ReceiveTab(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ShareTab extends StatelessWidget {
+  const _ShareTab({required this.services});
+
+  final AppServices services;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<HostCubit, HostState>(
+      builder: (context, state) {
+        final cubit = context.read<HostCubit>();
+        final theme = Theme.of(context);
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.phone_android),
+                title: Text(services.deviceName),
+                subtitle: Text('Security code: ${services.identity.shortCode}'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (state.sharing) ...[
+              Text(
+                'Sharing. On the other device, open Receive and enter:',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              for (final a in state.addresses)
+                Card(
+                  color: theme.colorScheme.primaryContainer,
+                  child: ListTile(
+                    title: SelectableText(
+                      '${a.address}:${state.port}',
+                      style: theme.textTheme.headlineSmall,
+                    ),
+                    subtitle: Text('${a.kind.name} · ${a.interfaceName}'),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.copy),
+                      tooltip: 'Copy',
+                      onPressed: () => Clipboard.setData(
+                        ClipboardData(text: '${a.address}:${state.port}'),
+                      ),
+                    ),
+                  ),
+                ),
+              Text(
+                'They should see security code ${services.identity.shortCode}.',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: cubit.stop,
+                icon: const Icon(Icons.stop),
+                label: const Text('Stop sharing'),
+              ),
+            ] else ...[
+              Text(
+                state.addresses.isEmpty
+                    ? 'No local network found. Connect to Wi-Fi or turn on hotspot.'
+                    : 'Your address: ${state.addresses.map((a) => a.address).join(', ')}',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: state.busy ? null : cubit.start,
+                icon: const Icon(Icons.wifi_tethering),
+                label: const Text('Start sharing'),
+              ),
+            ],
+            if (state.message != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                state.message!,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ],
+            const Divider(height: 32),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Files (${state.files.length})',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: state.busy ? null : cubit.pickFiles,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add files'),
+                ),
+              ],
+            ),
+            if (state.busy) const LinearProgressIndicator(),
+            for (final f in state.files)
+              ListTile(
+                leading: const Icon(Icons.insert_drive_file_outlined),
+                title: Text(
+                  f.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(Formatters.bytes(f.size)),
+                trailing: IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Remove',
+                  onPressed: () => cubit.removeFile(f.id),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ReceiveTab extends StatefulWidget {
+  const _ReceiveTab();
+
+  @override
+  State<_ReceiveTab> createState() => _ReceiveTabState();
+}
+
+class _ReceiveTabState extends State<_ReceiveTab> {
+  final _address = TextEditingController();
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<ReceiveCubit, ReceiveState>(
+      builder: (context, state) {
+        final cubit = context.read<ReceiveCubit>();
+        final theme = Theme.of(context);
+        final peer = state.peer;
+        return RefreshIndicator(
+          onRefresh: cubit.refresh,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (peer == null) ...[
+                TextField(
+                  controller: _address,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: "Sender's address",
+                    hintText: '192.168.1.10:47213',
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: cubit.connect,
+                ),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: state.connecting
+                      ? null
+                      : () => cubit.connect(_address.text),
+                  icon: const Icon(Icons.link),
+                  label: Text(state.connecting ? 'Connecting…' : 'Connect'),
+                ),
+              ] else
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.devices),
+                    title: Text(peer.name),
+                    subtitle: Text(
+                      'Security code: ${Fingerprint.shortCode(peer.fingerprint)}\n'
+                      'Check it matches the code on the sender.',
+                    ),
+                    isThreeLine: true,
+                    trailing: IconButton(
+                      icon: const Icon(Icons.link_off),
+                      tooltip: 'Disconnect',
+                      onPressed: cubit.disconnect,
+                    ),
+                  ),
+                ),
+              if (state.error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  state.error!,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ],
+              if (peer != null && state.files.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    "This device isn't sharing anything right now. Pull to refresh.",
+                  ),
+                ),
+              for (final f in state.files)
+                _FileTile(entry: f, download: state.downloads[f.id]),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _FileTile extends StatelessWidget {
+  const _FileTile({required this.entry, required this.download});
+
+  final FileEntry entry;
+  final FileDownloadState? download;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<ReceiveCubit>();
+    final d = download;
+    final theme = Theme.of(context);
+    Widget trailing;
+    String subtitle = Formatters.bytes(entry.size);
+    switch (d?.status ?? DownloadStatus.idle) {
+      case DownloadStatus.idle:
+        trailing = IconButton(
+          icon: const Icon(Icons.download),
+          tooltip: 'Download',
+          onPressed: () => cubit.download(entry),
+        );
+      case DownloadStatus.running:
+        final p = d!.progress;
+        if (p != null) {
+          subtitle =
+              '${Formatters.bytes(p.received)} / ${Formatters.bytes(p.total)} · '
+              '${Formatters.speed(p.bytesPerSecond)}';
+        }
+        trailing = IconButton(
+          icon: const Icon(Icons.close),
+          tooltip: 'Cancel',
+          onPressed: () => cubit.cancel(entry.id),
+        );
+      case DownloadStatus.done:
+        subtitle = d!.verified ? 'Downloaded · verified' : 'Downloaded';
+        trailing = IconButton(
+          icon: const Icon(Icons.open_in_new),
+          tooltip: 'Open',
+          onPressed: () => OpenFilex.open(d.file!.path),
+        );
+      case DownloadStatus.failed:
+        subtitle = d!.error ?? 'Download failed';
+        trailing = IconButton(
+          icon: const Icon(Icons.refresh),
+          tooltip: 'Try again',
+          onPressed: () => cubit.download(entry),
+        );
+    }
+    return Column(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.insert_drive_file_outlined),
+          title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            subtitle,
+            style: d?.status == DownloadStatus.failed
+                ? TextStyle(color: theme.colorScheme.error)
+                : null,
+          ),
+          trailing: trailing,
+        ),
+        if (d?.status == DownloadStatus.running)
+          LinearProgressIndicator(value: d!.progress?.fraction),
+      ],
+    );
+  }
+}
