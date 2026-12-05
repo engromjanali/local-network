@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/network/connect_outcome.dart';
 import '../../core/security/fingerprint.dart';
 import '../../protocol/constants.dart';
 import '../../protocol/dto/device_info.dart';
@@ -23,6 +24,7 @@ class PeerClient {
     required this.port,
     required this.localDeviceId,
     String? expectedFingerprint,
+    this.expectedFingerprintPrefix,
     this.connectTimeout = const Duration(seconds: 5),
   }) : _pinned = expectedFingerprint {
     _http = HttpClient(context: SecurityContext(withTrustedRoots: false))
@@ -35,6 +37,10 @@ class PeerClient {
   final int port;
   final String localDeviceId;
   final Duration connectTimeout;
+
+  /// From an mDNS / UDP advert: the first certificate seen must start with
+  /// this, then it is pinned.
+  final String? expectedFingerprintPrefix;
 
   late final HttpClient _http;
   String? _pinned;
@@ -57,6 +63,11 @@ class PeerClient {
     final seen = Fingerprint.ofDer(cert.der);
     final pinned = _pinned;
     if (pinned == null) {
+      final prefix = expectedFingerprintPrefix;
+      if (prefix != null && !seen.startsWith(prefix)) {
+        _rejected = seen;
+        return false;
+      }
       _pinned = seen;
       return true;
     }
@@ -207,17 +218,17 @@ class PeerClient {
       configure?.call(request);
       return await request.close();
     } on HandshakeException {
-      throw _connectionError();
-    } on SocketException {
-      throw _connectionError();
+      throw _connectionError(ConnectOutcome.otherError);
+    } on SocketException catch (e) {
+      throw _connectionError(ConnectOutcome.classify(e));
     } on TimeoutException {
-      throw _connectionError();
+      throw _connectionError(ConnectOutcome.timeout);
     } on HttpException {
-      throw _connectionError();
+      throw _connectionError(ConnectOutcome.otherError);
     }
   }
 
-  AppException _connectionError() {
+  AppException _connectionError(ConnectOutcome outcome) {
     if (_rejected != null) {
       return const AppException(
         AppException.fingerprintMismatch,
@@ -227,6 +238,7 @@ class PeerClient {
     return AppException(
       AppException.peerUnreachable,
       "Can't reach $host:$port. Make sure both devices are on the same Wi-Fi or hotspot.",
+      outcome: outcome,
     );
   }
 

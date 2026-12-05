@@ -5,7 +5,7 @@ No cloud, no account, no internet needed.
 
 Full plan: [docs/PLAN.md](docs/PLAN.md).
 
-## Status: Phase 3 (transfer engine)
+## Status: Phase 4 (discovery)
 
 Done:
 - Device identity: random device ID + self-signed EC P-256 TLS certificate, stored on first run.
@@ -49,8 +49,24 @@ Phase 3:
 - Fault-injection tests: a proxy cuts connections mid-download to test retry,
   resume, cancel, corruption and restart recovery.
 
-Not yet (next phases): QR scanning UI, automatic discovery (mDNS/UDP),
-transfer queue and history, background service. See docs/PLAN.md §25.
+Phase 4:
+- Nearby list: sharing devices appear by themselves through mDNS
+  (`_lanshare._tcp`, Bonsoir) plus a UDP broadcast fallback on port 47214
+  (not on iOS). Tap a device, check the security code, enter the PIN.
+  Adverts carry the start of the certificate fingerprint, so the connection
+  is pinned before any data is sent.
+- QR code on the sender (addresses, port, full fingerprint, one-share token):
+  scanning it connects and unlocks with no PIN.
+- All of a device's addresses are tried at once; the first that answers wins.
+- Network changes (Wi-Fi ↔ hotspot, new IP) are noticed within 5 s: the list
+  is cleared, discovery restarts and the sender re-advertises.
+- "Can't find it?" help after 10 s, and clear advice when a connection fails:
+  sender not sharing, address on another network, or a network that blocks
+  devices from talking to each other (use a hotspot).
+- Discovery pauses while the app is in the background.
+
+Not yet (next phases): final app UI, background service, release builds.
+See docs/PLAN.md §25.
 Android content-URI streaming (no copy of picked files) still needs a device
 test: picked files without a path are copied to the cache for now.
 
@@ -62,9 +78,12 @@ flutter run            # on device A, then on device B
 ```
 
 1. Put both devices on the same Wi-Fi (or turn on a hotspot on one and join it from the other).
-2. Device A: **Share** → **Add files** → **Start sharing**. Note the address, e.g. `192.168.1.10:47213`.
-3. Device B: **Receive** → enter that address → **Connect**. Check the security code matches device A's.
-4. Enter the PIN shown on device A → **Unlock**.
+2. Device A: **Share** → **Add files** → **Start sharing**.
+3. Device B: **Receive**, then one of:
+   - tap device A under **Nearby**, check the security code matches, enter the PIN → **Unlock**;
+   - **Scan QR code** and point at device A's screen (no PIN needed);
+   - type the address shown on device A (e.g. `192.168.1.10:47213`) → **Connect** → PIN.
+4. Note in `docs/network-tests.md` whether device A showed up under Nearby on that network.
 5. Download a file. "verified" means the SHA-256 matched. Device A lists device B under **Connected**.
 
 Please record what happens on each network in `docs/network-tests.md`

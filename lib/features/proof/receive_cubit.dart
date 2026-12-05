@@ -10,6 +10,9 @@ import '../../protocol/dto/device_info.dart';
 import '../../protocol/dto/file_entry.dart';
 import '../../protocol/dto/session_dto.dart';
 import '../connection/peer_client.dart';
+import '../discovery/discovered_peer.dart';
+import '../discovery/qr_payload.dart';
+import '../discovery/reachability.dart';
 import '../transfer/transfer.dart';
 
 class ReceiveState {
@@ -52,7 +55,8 @@ class ReceiveState {
   );
 }
 
-/// Receive side of the test screen: manual IP connect, PIN, file list.
+/// Receive side of the test screen: connect (nearby, QR or manual IP),
+/// unlock with PIN or QR token, file list.
 /// Downloads go through the shared TransferManager.
 class ReceiveCubit extends Cubit<ReceiveState> {
   ReceiveCubit(this.services) : super(const ReceiveState()) {
@@ -87,6 +91,8 @@ class ReceiveCubit extends Cubit<ReceiveState> {
     return (match.group(1)!, port);
   }
 
+  /// Connects to an address typed by hand. The first certificate seen is
+  /// pinned; the user compares its short code with the sender's screen.
   Future<void> connect(String input) async {
     final address = parseAddress(input);
     if (address == null) {
@@ -95,62 +101,138 @@ class ReceiveCubit extends Cubit<ReceiveState> {
       );
       return;
     }
-    _client?.close();
-    final client = _client = PeerClient(
-      host: address.$1,
-      port: address.$2,
-      localDeviceId: services.identity.deviceId,
+    await _open(hosts: [address.$1], port: address.$2);
+  }
+
+  /// Connects to a device from the Nearby list, pinned to its advertised
+  /// fingerprint prefix and device ID.
+  Future<void> connectPeer(DiscoveredPeer peer) => _open(
+    hosts: peer.addresses,
+    port: peer.port,
+    fingerprint: peer.fingerprint,
+    fingerprintPrefix: peer.fingerprintPrefix,
+    expectedDeviceId: peer.deviceId,
+    wasDiscovered: true,
+  );
+
+  /// Connects from a scanned QR code: full fingerprint, and the QR token
+  /// replaces the PIN.
+  Future<void> connectQr(String raw) async {
+    final qr = QrPayload.tryParse(raw);
+    if (qr == null) {
+      emit(const ReceiveState(error: "That isn't a LanShare QR code."));
+      return;
+    }
+    final ok = await _open(
+      hosts: qr.hosts,
+      port: qr.port,
+      fingerprint: qr.fingerprint,
+      wasDiscovered: true,
     );
+    if (ok) await _unlock(SessionRequest.qr(qr.token, client: _clientInfo));
+  }
+
+  ClientInfo get _clientInfo => ClientInfo(
+    deviceId: services.identity.deviceId,
+    name: services.deviceName,
+    os: services.os,
+  );
+
+  /// Returns true when connected and waiting for the PIN or QR token.
+  Future<bool> _open({
+    required List<String> hosts,
+    required int port,
+    String? fingerprint,
+    String? fingerprintPrefix,
+    String? expectedDeviceId,
+    bool wasDiscovered = false,
+  }) async {
+    await disconnect();
     emit(const ReceiveState(connecting: true));
     try {
-      final peer = await client.info();
-      if (!peer.sharing) {
-        emit(ReceiveState(error: "${peer.name} isn't sharing right now."));
-        return;
+      final conn = await services.connector.connect(
+        hosts: hosts,
+        port: port,
+        fingerprint: fingerprint,
+        fingerprintPrefix: fingerprintPrefix,
+        expectedDeviceId: expectedDeviceId,
+      );
+      final peer = conn.info;
+      if (isClosed) {
+        conn.client.close();
+        return false;
       }
+      if (!peer.sharing) {
+        conn.client.close();
+        emit(ReceiveState(error: "${peer.name} isn't sharing right now."));
+        return false;
+      }
+      _client = conn.client;
+      services.discovery.registry.pin(peer.deviceId);
       final ref = PeerRef(
         deviceId: peer.deviceId,
         name: peer.name,
-        host: address.$1,
-        port: address.$2,
+        host: conn.host,
+        port: port,
         fingerprint: peer.fingerprint,
       );
       emit(ReceiveState(peer: peer, peerRef: ref, needsPin: true));
       _syncTransfers();
+      return true;
     } on AppException catch (e) {
-      emit(ReceiveState(error: e.message));
+      if (!isClosed) {
+        emit(ReceiveState(error: _explain(e, hosts.first, wasDiscovered)));
+      }
+      return false;
     }
+  }
+
+  /// Turns "can't reach" into advice about the network (docs/PLAN.md §9.3).
+  String _explain(AppException e, String target, bool wasDiscovered) {
+    final outcome = e.outcome;
+    if (e.code != AppException.peerUnreachable || outcome == null) {
+      return e.message;
+    }
+    final verdict = Reachability.verdict(
+      ownAddresses: [
+        for (final a in services.network.current.addresses) a.address,
+      ],
+      target: target,
+      outcome: outcome,
+      wasDiscovered: wasDiscovered,
+    );
+    return verdict == NetworkVerdict.ok
+        ? e.message
+        : Reachability.message(verdict);
   }
 
   /// Unlocks the share with the PIN shown on the sender, then resumes any
   /// downloads from this sender that were interrupted.
   Future<void> submitPin(String pin) async {
-    final client = _client;
-    final ref = state.peerRef;
-    if (client == null || ref == null) return;
     final clean = pin.trim();
     if (!RegExp(r'^\d{6}$').hasMatch(clean)) {
       emit(state.copyWith(error: () => 'The PIN has 6 digits.'));
       return;
     }
+    await _unlock(SessionRequest.pin(clean, client: _clientInfo));
+  }
+
+  Future<void> _unlock(SessionRequest request) async {
+    final client = _client;
+    final ref = state.peerRef;
+    if (client == null || ref == null) return;
     emit(state.copyWith(connecting: true, error: () => null));
     try {
-      await client.openSession(
-        SessionRequest.pin(
-          clean,
-          client: ClientInfo(
-            deviceId: services.identity.deviceId,
-            name: services.deviceName,
-            os: services.os,
-          ),
-        ),
-      );
+      await client.openSession(request);
       final files = await client.listFiles();
       services.transfers.attachClient(ref, client);
+      if (isClosed) return;
       emit(state.copyWith(connecting: false, needsPin: false, files: files));
       await services.transfers.resumePeer(ref.deviceId);
     } on AppException catch (e) {
-      emit(state.copyWith(connecting: false, error: () => e.message));
+      if (!isClosed) {
+        emit(state.copyWith(connecting: false, error: () => e.message));
+      }
     }
   }
 
@@ -192,8 +274,11 @@ class ReceiveCubit extends Cubit<ReceiveState> {
     final client = _client;
     final ref = state.peerRef;
     _client = null;
-    if (ref != null) services.transfers.detachClient(ref.deviceId);
-    emit(const ReceiveState());
+    if (ref != null) {
+      services.transfers.detachClient(ref.deviceId);
+      services.discovery.registry.unpin(ref.deviceId);
+    }
+    if (!isClosed) emit(const ReceiveState());
     await client?.closeSession();
     client?.close();
   }

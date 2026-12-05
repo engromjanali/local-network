@@ -10,6 +10,12 @@ abstract final class Protocol {
   /// Preferred TCP port for the HTTPS server; the OS picks another if busy.
   static const preferredPort = 47213;
 
+  /// mDNS / DNS-SD service type (must match NSBonjourServices on iOS).
+  static const serviceType = '_lanshare._tcp';
+
+  /// UDP port for the discovery fallback (Android / desktop only).
+  static const udpDiscoveryPort = 47214;
+
   static const pathInfo = '/v1/info';
   static const pathFiles = '/v1/files';
   static const pathSession = '/v1/session';

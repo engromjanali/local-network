@@ -7,6 +7,8 @@ import 'package:path/path.dart' as p;
 
 import '../../app/app_services.dart';
 import '../../core/network/interface_selector.dart';
+import '../discovery/advert.dart';
+import '../discovery/qr_payload.dart';
 import '../hosting/local_server.dart';
 import '../hosting/session/session_manager.dart';
 import '../hosting/shared_file_registry.dart';
@@ -21,6 +23,7 @@ class HostState {
     this.pin,
     this.pinLocked = false,
     this.receivers = const [],
+    this.qr,
   });
 
   final List<SharedFile> files;
@@ -36,6 +39,9 @@ class HostState {
   final bool pinLocked;
   final List<ClientSession> receivers;
 
+  /// `lanshare://` link shown as a QR code while sharing.
+  final String? qr;
+
   bool get sharing => port != null;
 
   HostState copyWith({
@@ -47,6 +53,7 @@ class HostState {
     String? Function()? pin,
     bool? pinLocked,
     List<ClientSession>? receivers,
+    String? Function()? qr,
   }) => HostState(
     files: files ?? this.files,
     addresses: addresses ?? this.addresses,
@@ -56,6 +63,7 @@ class HostState {
     pin: pin != null ? pin() : this.pin,
     pinLocked: pinLocked ?? this.pinLocked,
     receivers: receivers ?? this.receivers,
+    qr: qr != null ? qr() : this.qr,
   );
 }
 
@@ -71,13 +79,17 @@ class HostCubit extends Cubit<HostState> {
       os: services.os,
     );
     _sessionChanges = server.sessions.changes.listen((_) => _syncSessions());
-    refreshAddresses();
+    _networkChanges = services.network.changes.listen(
+      (_) => _onNetworkChange(),
+    );
+    _setAddresses();
   }
 
   final AppServices services;
   final SharedFileRegistry registry;
   late final LocalServer server;
   late final StreamSubscription<void> _sessionChanges;
+  late final StreamSubscription<void> _networkChanges;
 
   void _syncSessions() {
     if (isClosed) return;
@@ -87,9 +99,41 @@ class HostCubit extends Cubit<HostState> {
         pin: () => sessions.pin,
         pinLocked: sessions.pinLocked,
         receivers: sessions.sessions,
+        qr: _qr,
       ),
     );
   }
+
+  String? _qr() {
+    final port = state.port;
+    final token = server.sessions.qrToken;
+    if (port == null || token == null || state.addresses.isEmpty) return null;
+    return QrPayload(
+      hosts: [for (final a in state.addresses) a.address],
+      port: port,
+      fingerprint: services.identity.fingerprint,
+      token: token,
+      name: services.deviceName,
+    ).encode();
+  }
+
+  AdvertInfo _advert(int port) => AdvertInfo(
+    deviceId: services.identity.deviceId,
+    name: services.deviceName,
+    os: services.os,
+    port: port,
+    fingerprintPrefix: AdvertInfo.prefixOf(services.identity.fingerprint),
+  );
+
+  void _setAddresses() {
+    if (isClosed) return;
+    emit(state.copyWith(addresses: services.network.current.addresses));
+    emit(state.copyWith(qr: _qr));
+  }
+
+  /// New addresses: update the QR code. The server listens on all
+  /// interfaces, so it keeps working; discovery re-advertises by itself.
+  void _onNetworkChange() => _setAddresses();
 
   /// New PIN, e.g. after too many wrong tries. Connected receivers stay.
   void newPin() => server.sessions.newPin();
@@ -98,8 +142,8 @@ class HostCubit extends Cubit<HostState> {
   void kick(String sessionId) => server.sessions.revoke(sessionId);
 
   Future<void> refreshAddresses() async {
-    final addresses = await InterfaceSelector.current();
-    if (!isClosed) emit(state.copyWith(addresses: addresses));
+    await services.network.check();
+    _setAddresses();
   }
 
   Future<void> pickFiles() async {
@@ -160,6 +204,7 @@ class HostCubit extends Cubit<HostState> {
       final port = await server.start();
       emit(state.copyWith(port: () => port, busy: false));
       _syncSessions();
+      await services.discovery.advertise(_advert(port));
     } on Object {
       emit(
         state.copyWith(
@@ -171,6 +216,7 @@ class HostCubit extends Cubit<HostState> {
   }
 
   Future<void> stop() async {
+    await services.discovery.withdraw();
     await server.stop();
     emit(
       state.copyWith(
@@ -178,6 +224,7 @@ class HostCubit extends Cubit<HostState> {
         pin: () => null,
         receivers: const [],
         pinLocked: false,
+        qr: () => null,
       ),
     );
   }
@@ -185,6 +232,8 @@ class HostCubit extends Cubit<HostState> {
   @override
   Future<void> close() async {
     await _sessionChanges.cancel();
+    await _networkChanges.cancel();
+    if (state.sharing) await services.discovery.withdraw();
     await server.stop();
     await server.sessions.dispose();
     if (await services.pickedFilesDir.exists()) {

@@ -6,18 +6,48 @@ import '../../app/app_services.dart';
 import '../../core/security/fingerprint.dart';
 import '../../core/utils/formatters.dart';
 import '../../protocol/dto/file_entry.dart';
-import 'host_cubit.dart';
 import '../transfer/transfer.dart';
+import 'host_cubit.dart';
+import 'nearby_section.dart';
 import 'receive_cubit.dart';
+import 'share_qr_card.dart';
 import 'transfers_cubit.dart';
 import 'transfers_tab.dart';
 
-/// Phase 1 "network proof" screen (docs/PLAN.md §25): share files from one
-/// device, connect to it by IP from another, download over HTTPS.
-class ProofScreen extends StatelessWidget {
+/// Test screen (docs/PLAN.md §25): share files from one device, find it
+/// from another (nearby list, QR or address), download over HTTPS.
+class ProofScreen extends StatefulWidget {
   const ProofScreen({super.key, required this.services});
 
   final AppServices services;
+
+  @override
+  State<ProofScreen> createState() => _ProofScreenState();
+}
+
+class _ProofScreenState extends State<ProofScreen> {
+  late final AppLifecycleListener _lifecycle;
+
+  AppServices get services => widget.services;
+
+  @override
+  void initState() {
+    super.initState();
+    // Browse only while visible: saves battery and multicast traffic.
+    // Advertising goes on while sharing (docs/PLAN.md §10.1).
+    services.discovery.startBrowsing();
+    _lifecycle = AppLifecycleListener(
+      onResume: services.discovery.startBrowsing,
+      onHide: services.discovery.stopBrowsing,
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    services.discovery.stopBrowsing();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +73,7 @@ class ProofScreen extends StatelessWidget {
           body: TabBarView(
             children: [
               _ShareTab(services: services),
-              const _ReceiveTab(),
+              _ReceiveTab(services: services),
               const TransfersTab(),
             ],
           ),
@@ -77,7 +107,8 @@ class _ShareTab extends StatelessWidget {
             const SizedBox(height: 8),
             if (state.sharing) ...[
               Text(
-                'Sharing. On the other device, open Receive and enter:',
+                'Sharing. On the other device, open Receive and pick '
+                '${services.deviceName}, scan the QR code, or enter:',
                 style: theme.textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
@@ -104,7 +135,7 @@ class _ShareTab extends StatelessWidget {
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 8),
-              const SizedBox(height: 8),
+              if (state.qr != null) ShareQrCard(data: state.qr!),
               _PinCard(state: state),
               const SizedBox(height: 8),
               _ReceiversCard(state: state),
@@ -257,7 +288,9 @@ class _ReceiversCard extends StatelessWidget {
 }
 
 class _ReceiveTab extends StatefulWidget {
-  const _ReceiveTab();
+  const _ReceiveTab({required this.services});
+
+  final AppServices services;
 
   @override
   State<_ReceiveTab> createState() => _ReceiveTabState();
@@ -287,6 +320,13 @@ class _ReceiveTabState extends State<_ReceiveTab> {
             padding: const EdgeInsets.all(16),
             children: [
               if (peer == null) ...[
+                NearbySection(services: widget.services),
+                const Divider(height: 32),
+                Text(
+                  'Or enter the address shown on the sender',
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
                 TextField(
                   controller: _address,
                   keyboardType: const TextInputType.numberWithOptions(

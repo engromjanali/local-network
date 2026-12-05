@@ -1,38 +1,28 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lan_share/app/app_services.dart';
-import 'package:drift/native.dart';
-import 'package:lan_share/core/security/device_identity.dart';
-import 'package:lan_share/core/storage/app_database.dart';
-import 'package:lan_share/features/transfer/downloader.dart';
-import 'package:lan_share/features/transfer/transfer_manager.dart';
+import 'package:lan_share/features/discovery/discovered_peer.dart';
 import 'package:lan_share/features/proof/proof_screen.dart';
 import 'package:lan_share/features/proof/receive_cubit.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
+
+import '../support/test_services.dart';
 
 void main() {
+  late TestServices t;
   late AppServices services;
 
-  setUpAll(() {
-    final tmp = Directory.systemTemp.createTempSync('lanshare_ui');
-    services = AppServices(
-      identity: DeviceIdentity.generate(),
-      deviceName: 'Test phone',
-      os: 'test',
-      downloadsDir: Directory(p.join(tmp.path, 'downloads')),
-      partialsDir: Directory(p.join(tmp.path, 'partials')),
-      pickedFilesDir: Directory(p.join(tmp.path, 'picked')),
-      transfers: TransferManager(
-        db: AppDatabase(NativeDatabase.memory()),
-        downloader: Downloader(
-          downloadsDir: Directory(p.join(tmp.path, 'downloads')),
-          partialsDir: Directory(p.join(tmp.path, 'partials')),
-        ),
-      ),
-    );
+  setUp(() {
+    t = TestServices.create();
+    services = t.services;
   });
+
+  Future<void> openReceive(WidgetTester tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProofScreen(services: services)));
+    await tester.tap(find.text('Receive'));
+    // Not pumpAndSettle: the "looking" spinner never stops.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
 
   testWidgets('shows device name, security code and both tabs', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ProofScreen(services: services)));
@@ -54,9 +44,7 @@ void main() {
   testWidgets('rejects a malformed address with a readable message', (
     tester,
   ) async {
-    await tester.pumpWidget(MaterialApp(home: ProofScreen(services: services)));
-    await tester.tap(find.text('Receive'));
-    await tester.pumpAndSettle();
+    await openReceive(tester);
     await tester.enterText(find.byType(TextField), 'not-an-ip');
     await tester.tap(find.text('Connect'));
     await tester.pump();
@@ -64,6 +52,32 @@ void main() {
       find.text('Enter an address like 192.168.1.10:47213.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('nearby devices appear in the Receive tab', (tester) async {
+    await openReceive(tester);
+    expect(find.text('Looking for devices that are sharing…'), findsOneWidget);
+    t.browser.sightingsCtl.add(
+      DiscoveredPeer(
+        deviceId: 'peer-1',
+        name: 'Pixel 8',
+        os: 'android',
+        addresses: const ['192.168.1.20'],
+        port: 47213,
+        lastSeen: {DiscoverySource.mdns: DateTime.now()},
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Pixel 8'), findsOneWidget);
+    expect(find.text('Sharing · 192.168.1.20'), findsOneWidget);
+  });
+
+  testWidgets('help card shows when nothing is found', (tester) async {
+    await openReceive(tester);
+    expect(find.text("Can't find it?"), findsNothing);
+    await tester.pump(const Duration(seconds: 11));
+    expect(find.text("Can't find it?"), findsOneWidget);
   });
 
   test('address parsing', () {

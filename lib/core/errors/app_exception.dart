@@ -1,10 +1,16 @@
+import '../network/connect_outcome.dart';
+
 /// Errors shown to the user. [code] maps to a message in the UI
 /// (docs/PLAN.md §19); [message] is already readable on its own.
 class AppException implements Exception {
-  const AppException(this.code, this.message);
+  const AppException(this.code, this.message, {this.outcome});
 
   final String code;
   final String message;
+
+  /// For connection failures: timeout vs refused, used to explain
+  /// network problems (docs/PLAN.md §9.3).
+  final ConnectOutcome? outcome;
 
   static const peerUnreachable = 'PEER_UNREACHABLE';
   static const fingerprintMismatch = 'FINGERPRINT_MISMATCH';

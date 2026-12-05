@@ -28,5 +28,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSCameraUsageDescription</key>
+	<string>LanShare uses the camera to scan the QR code on the sending device.</string>
 </dict>
 </plist>

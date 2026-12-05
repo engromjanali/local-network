@@ -1,12 +1,18 @@
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../core/network/network_monitor.dart';
 import '../core/security/device_identity.dart';
 import '../core/security/identity_store.dart';
 import '../core/storage/app_database.dart';
+import '../features/connection/peer_connector.dart';
+import '../features/discovery/discovery_service.dart';
+import '../features/discovery/mdns.dart';
+import '../features/discovery/udp_discovery.dart';
 import '../features/transfer/downloader.dart';
 import '../features/transfer/transfer_manager.dart';
 
@@ -21,6 +27,8 @@ class AppServices {
     required this.partialsDir,
     required this.pickedFilesDir,
     required this.transfers,
+    required this.network,
+    required this.discovery,
   });
 
   final DeviceIdentity identity;
@@ -39,6 +47,16 @@ class AppServices {
   /// Download queue, retries and history.
   final TransferManager transfers;
 
+  /// Current local addresses; emits when the network changes.
+  final NetworkMonitor network;
+
+  /// Nearby devices (mDNS + UDP) and our own advert while sharing.
+  final DiscoveryService discovery;
+
+  /// Connects to a peer, trying all its addresses at once.
+  PeerConnector get connector =>
+      PeerConnector(localDeviceId: identity.deviceId);
+
   static Future<AppServices> load() async {
     final support = await getApplicationSupportDirectory();
     final identity = await IdentityStore(support).loadOrCreate();
@@ -52,6 +70,18 @@ class AppServices {
       ),
     );
     await transfers.init();
+    final network = NetworkMonitor(
+      triggers: Connectivity().onConnectivityChanged,
+    );
+    await network.start();
+    final discovery = DiscoveryService(
+      ownDeviceId: identity.deviceId,
+      monitor: network,
+      browser: BonsoirBrowser(),
+      advertiser: BonsoirAdvertiser(),
+      // iOS needs Apple's multicast entitlement for broadcast: mDNS only.
+      udp: Platform.isIOS ? null : UdpDiscovery(ownDeviceId: identity.deviceId),
+    );
     return AppServices(
       identity: identity,
       deviceName: await _deviceName(),
@@ -62,6 +92,8 @@ class AppServices {
         p.join((await getTemporaryDirectory()).path, 'picked'),
       ),
       transfers: transfers,
+      network: network,
+      discovery: discovery,
     );
   }
 
