@@ -11,6 +11,7 @@ import 'package:lan_share/features/hosting/local_server.dart';
 import 'package:lan_share/features/hosting/shared_file_registry.dart';
 import 'package:lan_share/features/transfer/downloader.dart';
 import 'package:lan_share/protocol/dto/file_entry.dart';
+import 'package:lan_share/protocol/dto/session_dto.dart';
 import 'package:path/path.dart' as p;
 
 /// Real TLS over 127.0.0.1: one host, one client, temp files.
@@ -56,6 +57,22 @@ void main() {
     expectedFingerprint: fingerprint,
   );
 
+  /// Client with a session opened using the host's current PIN.
+  Future<PeerClient> authed() async {
+    final c = client(fingerprint: hostIdentity.fingerprint);
+    await c.openSession(
+      SessionRequest.pin(
+        server.sessions.pin!,
+        client: const ClientInfo(
+          deviceId: 'client-1',
+          name: 'Client',
+          os: 'test',
+        ),
+      ),
+    );
+    return c;
+  }
+
   Downloader downloader() => Downloader(
     downloadsDir: Directory(p.join(tmp.path, 'downloads')),
     partialsDir: Directory(p.join(tmp.path, 'partials')),
@@ -95,7 +112,7 @@ void main() {
   });
 
   test('lists files without exposing paths', () async {
-    final c = client(fingerprint: hostIdentity.fingerprint);
+    final c = await authed();
     final files = await c.listFiles();
     expect(files.single.name, 'video.mp4');
     expect(files.single.size, await bigFile.length());
@@ -106,7 +123,7 @@ void main() {
   });
 
   test('downloads and verifies a file', () async {
-    final c = client(fingerprint: hostIdentity.fingerprint);
+    final c = await authed();
     final entry = (await c.listFiles()).single;
     final progress = <double>[];
     final result = await downloader().download(
@@ -121,7 +138,7 @@ void main() {
   });
 
   test('resumes from a partial file with Range', () async {
-    final c = client(fingerprint: hostIdentity.fingerprint);
+    final c = await authed();
     final entry = (await c.listFiles()).single;
     final d = downloader();
     // Simulate an interrupted transfer: first 1 MB already on disk.
@@ -145,7 +162,7 @@ void main() {
   test(
     'a changed file restarts from zero instead of mixing versions',
     () async {
-      final c = client(fingerprint: hostIdentity.fingerprint);
+      final c = await authed();
       final oldEntry = (await c.listFiles()).single;
       final partials = Directory(p.join(tmp.path, 'partials'))
         ..createSync(recursive: true);
@@ -166,7 +183,7 @@ void main() {
   );
 
   test('server answers a Range request with 206 and Content-Range', () async {
-    final c = client(fingerprint: hostIdentity.fingerprint);
+    final c = await authed();
     final response = await c.openDownload(
       shared.id,
       from: 100,
@@ -184,7 +201,7 @@ void main() {
   });
 
   test('unknown file id is a readable 404', () async {
-    final c = client(fingerprint: hostIdentity.fingerprint);
+    final c = await authed();
     final entry = FileEntry(
       id: 'f_nope',
       name: 'x',
@@ -203,7 +220,7 @@ void main() {
   });
 
   test('file deleted by the sender is a 410', () async {
-    final c = client(fingerprint: hostIdentity.fingerprint);
+    final c = await authed();
     final entry = (await c.listFiles()).single;
     await bigFile.delete();
     await expectLater(
@@ -217,7 +234,7 @@ void main() {
     final evil = File(p.join(tmp.path, 'src', 'evil.txt'))
       ..writeAsStringSync('hi');
     await registry.add(evil, displayName: '../../evil.txt');
-    final c = client(fingerprint: hostIdentity.fingerprint);
+    final c = await authed();
     final entry = (await c.listFiles()).firstWhere(
       (f) => f.name.contains('evil'),
     );
@@ -234,7 +251,7 @@ void main() {
     final empty = File(p.join(tmp.path, 'src', 'empty.bin'))
       ..writeAsBytesSync([]);
     await registry.add(empty);
-    final c = client(fingerprint: hostIdentity.fingerprint);
+    final c = await authed();
     final entry = (await c.listFiles()).firstWhere(
       (f) => f.name == 'empty.bin',
     );

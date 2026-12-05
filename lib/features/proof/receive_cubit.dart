@@ -7,6 +7,7 @@ import '../../core/errors/app_exception.dart';
 import '../../protocol/constants.dart';
 import '../../protocol/dto/device_info.dart';
 import '../../protocol/dto/file_entry.dart';
+import '../../protocol/dto/session_dto.dart';
 import '../connection/peer_client.dart';
 import '../transfer/downloader.dart';
 
@@ -32,6 +33,7 @@ class ReceiveState {
   const ReceiveState({
     this.connecting = false,
     this.peer,
+    this.needsPin = false,
     this.files = const [],
     this.downloads = const {},
     this.error,
@@ -39,6 +41,9 @@ class ReceiveState {
 
   final bool connecting;
   final DeviceInfo? peer;
+
+  /// Connected to [peer] but its PIN is still needed.
+  final bool needsPin;
   final List<FileEntry> files;
   final Map<String, FileDownloadState> downloads;
   final String? error;
@@ -86,10 +91,48 @@ class ReceiveCubit extends Cubit<ReceiveState> {
     emit(const ReceiveState(connecting: true));
     try {
       final peer = await client.info();
+      if (!peer.sharing) {
+        emit(ReceiveState(error: "${peer.name} isn't sharing right now."));
+        return;
+      }
+      emit(ReceiveState(peer: peer, needsPin: true));
+    } on AppException catch (e) {
+      emit(ReceiveState(error: e.message));
+    }
+  }
+
+  /// Unlocks the share with the PIN shown on the sender.
+  Future<void> submitPin(String pin) async {
+    final client = _client;
+    final peer = state.peer;
+    if (client == null || peer == null) return;
+    final clean = pin.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(clean)) {
+      emit(
+        ReceiveState(
+          peer: peer,
+          needsPin: true,
+          error: 'The PIN has 6 digits.',
+        ),
+      );
+      return;
+    }
+    emit(ReceiveState(peer: peer, needsPin: true, connecting: true));
+    try {
+      await client.openSession(
+        SessionRequest.pin(
+          clean,
+          client: ClientInfo(
+            deviceId: services.identity.deviceId,
+            name: services.deviceName,
+            os: services.os,
+          ),
+        ),
+      );
       final files = await client.listFiles();
       emit(ReceiveState(peer: peer, files: files));
     } on AppException catch (e) {
-      emit(ReceiveState(error: e.message));
+      emit(ReceiveState(peer: peer, needsPin: true, error: e.message));
     }
   }
 
@@ -145,10 +188,12 @@ class ReceiveCubit extends Cubit<ReceiveState> {
 
   void cancel(String fileId) => _cancelled.add(fileId);
 
-  void disconnect() {
-    _client?.close();
+  Future<void> disconnect() async {
+    final client = _client;
     _client = null;
     emit(const ReceiveState());
+    await client?.closeSession();
+    client?.close();
   }
 
   void _update(String id, FileDownloadState download) {

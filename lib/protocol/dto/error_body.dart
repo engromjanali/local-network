@@ -1,6 +1,14 @@
 /// Error codes shared by host and client (docs/PLAN.md §12.4).
 abstract final class ErrorCodes {
   static const badRequest = 'BAD_REQUEST';
+  static const unauthorized = 'UNAUTHORIZED';
+  static const tokenExpired = 'TOKEN_EXPIRED';
+  static const pinInvalid = 'PIN_INVALID';
+  static const qrTokenInvalid = 'QR_TOKEN_INVALID';
+  static const tooManyAttempts = 'TOO_MANY_ATTEMPTS';
+  static const kicked = 'KICKED';
+  static const serverBusy = 'SERVER_BUSY';
+  static const requestTooLarge = 'REQUEST_TOO_LARGE';
   static const notSharing = 'NOT_SHARING';
   static const fileNotFound = 'FILE_NOT_FOUND';
   static const fileGone = 'FILE_GONE';

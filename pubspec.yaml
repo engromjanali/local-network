@@ -48,6 +48,7 @@ dependencies:
   network_info_plus: ^8.2.2
   device_info_plus: ^13.3.0
   open_filex: ^5.0.0
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -7,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../../app/app_services.dart';
 import '../../core/network/interface_selector.dart';
 import '../hosting/local_server.dart';
+import '../hosting/session/session_manager.dart';
 import '../hosting/shared_file_registry.dart';
 
 class HostState {
@@ -16,6 +18,9 @@ class HostState {
     this.port,
     this.busy = false,
     this.message,
+    this.pin,
+    this.pinLocked = false,
+    this.receivers = const [],
   });
 
   final List<SharedFile> files;
@@ -23,6 +28,13 @@ class HostState {
   final int? port;
   final bool busy;
   final String? message;
+
+  /// PIN receivers enter; null while not sharing.
+  final String? pin;
+
+  /// Too many wrong PINs: the host must make a new one.
+  final bool pinLocked;
+  final List<ClientSession> receivers;
 
   bool get sharing => port != null;
 
@@ -32,12 +44,18 @@ class HostState {
     int? Function()? port,
     bool? busy,
     String? Function()? message,
+    String? Function()? pin,
+    bool? pinLocked,
+    List<ClientSession>? receivers,
   }) => HostState(
     files: files ?? this.files,
     addresses: addresses ?? this.addresses,
     port: port != null ? port() : this.port,
     busy: busy ?? this.busy,
     message: message != null ? message() : this.message,
+    pin: pin != null ? pin() : this.pin,
+    pinLocked: pinLocked ?? this.pinLocked,
+    receivers: receivers ?? this.receivers,
   );
 }
 
@@ -52,12 +70,32 @@ class HostCubit extends Cubit<HostState> {
       deviceName: services.deviceName,
       os: services.os,
     );
+    _sessionChanges = server.sessions.changes.listen((_) => _syncSessions());
     refreshAddresses();
   }
 
   final AppServices services;
   final SharedFileRegistry registry;
   late final LocalServer server;
+  late final StreamSubscription<void> _sessionChanges;
+
+  void _syncSessions() {
+    if (isClosed) return;
+    final sessions = server.sessions;
+    emit(
+      state.copyWith(
+        pin: () => sessions.pin,
+        pinLocked: sessions.pinLocked,
+        receivers: sessions.sessions,
+      ),
+    );
+  }
+
+  /// New PIN, e.g. after too many wrong tries. Connected receivers stay.
+  void newPin() => server.sessions.newPin();
+
+  /// Disconnects a receiver and stops their downloads.
+  void kick(String sessionId) => server.sessions.revoke(sessionId);
 
   Future<void> refreshAddresses() async {
     final addresses = await InterfaceSelector.current();
@@ -121,6 +159,7 @@ class HostCubit extends Cubit<HostState> {
     try {
       final port = await server.start();
       emit(state.copyWith(port: () => port, busy: false));
+      _syncSessions();
     } on Object {
       emit(
         state.copyWith(
@@ -133,12 +172,21 @@ class HostCubit extends Cubit<HostState> {
 
   Future<void> stop() async {
     await server.stop();
-    emit(state.copyWith(port: () => null));
+    emit(
+      state.copyWith(
+        port: () => null,
+        pin: () => null,
+        receivers: const [],
+        pinLocked: false,
+      ),
+    );
   }
 
   @override
   Future<void> close() async {
+    await _sessionChanges.cancel();
     await server.stop();
+    await server.sessions.dispose();
     if (await services.pickedFilesDir.exists()) {
       await services.pickedFilesDir.delete(recursive: true);
     }

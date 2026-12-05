@@ -8,6 +8,7 @@ import '../../protocol/constants.dart';
 import '../../protocol/dto/device_info.dart';
 import '../../protocol/dto/error_body.dart';
 import '../../protocol/dto/file_entry.dart';
+import '../../protocol/dto/session_dto.dart';
 
 /// Talks to one remote device over HTTPS, pinned to its certificate
 /// fingerprint (docs/PLAN.md §11.2). Certificate checks are never disabled
@@ -38,6 +39,16 @@ class PeerClient {
   late final HttpClient _http;
   String? _pinned;
   String? _rejected;
+  String? _token;
+
+  /// True once a PIN or QR token was accepted.
+  bool get hasSession => _token != null;
+
+  /// Codes meaning "ask for the PIN again".
+  static const sessionErrors = {
+    ErrorCodes.unauthorized,
+    ErrorCodes.tokenExpired,
+  };
 
   /// Fingerprint this client is pinned to, once known.
   String? get fingerprint => _pinned;
@@ -74,6 +85,42 @@ class PeerClient {
       );
     }
     return info;
+  }
+
+  /// Exchanges a PIN or QR token for a session token.
+  Future<SessionGrant> openSession(SessionRequest request) async {
+    final body = utf8.encode(jsonEncode(request.toJson()));
+    final response = await _send('POST', Protocol.pathSession, (r) {
+      r.headers
+        ..contentType = ContentType.json
+        ..contentLength = body.length;
+      r.add(body);
+    });
+    final json = await _readJson(response);
+    if (response.statusCode >= 400) {
+      throw errorFromResponse(response.statusCode, json);
+    }
+    if (json is! Map) {
+      throw const AppException(
+        AppException.badResponse,
+        'The sender sent an unexpected reply.',
+      );
+    }
+    final grant = SessionGrant.fromJson(json.cast());
+    _token = grant.token;
+    return grant;
+  }
+
+  /// Ends the session on the host (best effort) and forgets the token.
+  Future<void> closeSession() async {
+    if (_token == null) return;
+    try {
+      final response = await _send('DELETE', Protocol.pathSession);
+      await response.drain<void>();
+    } on AppException {
+      // Host already gone: nothing to end.
+    }
+    _token = null;
   }
 
   Future<List<FileEntry>> listFiles() async {
@@ -121,13 +168,7 @@ class PeerClient {
 
   Future<Map<String, Object?>> _getJson(String path) async {
     final response = await _send('GET', path);
-    final body = await utf8.decodeStream(response);
-    Object? json;
-    try {
-      json = jsonDecode(body);
-    } on FormatException {
-      json = null;
-    }
+    final json = await _readJson(response);
     if (response.statusCode >= 400) {
       throw errorFromResponse(response.statusCode, json);
     }
@@ -140,6 +181,15 @@ class PeerClient {
     return json.cast();
   }
 
+  static Future<Object?> _readJson(HttpClientResponse response) async {
+    final body = await utf8.decodeStream(response);
+    try {
+      return jsonDecode(body);
+    } on FormatException {
+      return null;
+    }
+  }
+
   Future<HttpClientResponse> _send(
     String method,
     String path, [
@@ -150,6 +200,10 @@ class PeerClient {
       request.headers
         ..set(Protocol.headerVersion, '${Protocol.version}')
         ..set(Protocol.headerDevice, localDeviceId);
+      final token = _token;
+      if (token != null) {
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      }
       configure?.call(request);
       return await request.close();
     } on HandshakeException {

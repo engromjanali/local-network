@@ -12,6 +12,10 @@ abstract final class Protocol {
 
   static const pathInfo = '/v1/info';
   static const pathFiles = '/v1/files';
+  static const pathSession = '/v1/session';
+
+  /// Largest JSON request body the host accepts.
+  static const maxJsonBody = 16 * 1024;
 
   static const headerVersion = 'x-lanshare-version';
   static const headerDevice = 'x-lanshare-device';

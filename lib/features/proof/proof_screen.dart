@@ -99,6 +99,11 @@ class _ShareTab extends StatelessWidget {
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 8),
+              const SizedBox(height: 8),
+              _PinCard(state: state),
+              const SizedBox(height: 8),
+              _ReceiversCard(state: state),
+              const SizedBox(height: 8),
               FilledButton.tonalIcon(
                 onPressed: cubit.stop,
                 icon: const Icon(Icons.stop),
@@ -164,6 +169,88 @@ class _ShareTab extends StatelessWidget {
   }
 }
 
+class _PinCard extends StatelessWidget {
+  const _PinCard({required this.state});
+
+  final HostState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final pin = state.pin ?? '------';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Text('PIN', style: theme.textTheme.labelLarge),
+            Text(
+              '${pin.substring(0, 3)} ${pin.substring(3)}',
+              style: theme.textTheme.displaySmall?.copyWith(letterSpacing: 4),
+            ),
+            if (state.pinLocked)
+              Text(
+                'Too many wrong tries. Make a new PIN to let people in.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            TextButton.icon(
+              onPressed: context.read<HostCubit>().newPin,
+              icon: const Icon(Icons.refresh),
+              label: const Text('New PIN'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReceiversCard extends StatelessWidget {
+  const _ReceiversCard({required this.state});
+
+  final HostState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              'Connected (${state.receivers.length})',
+              style: theme.textTheme.titleSmall,
+            ),
+          ),
+          if (state.receivers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text('Waiting for someone to connect…'),
+            ),
+          for (final r in state.receivers)
+            ListTile(
+              leading: const Icon(Icons.smartphone),
+              title: Text(r.name),
+              subtitle: Text(
+                r.activeDownloads.isEmpty
+                    ? r.address
+                    : 'Downloading ${r.activeDownloads.join(', ')}',
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.person_remove_outlined),
+                tooltip: 'Disconnect',
+                onPressed: () => context.read<HostCubit>().kick(r.id),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ReceiveTab extends StatefulWidget {
   const _ReceiveTab();
 
@@ -173,10 +260,12 @@ class _ReceiveTab extends StatefulWidget {
 
 class _ReceiveTabState extends State<_ReceiveTab> {
   final _address = TextEditingController();
+  final _pin = TextEditingController();
 
   @override
   void dispose() {
     _address.dispose();
+    _pin.dispose();
     super.dispose();
   }
 
@@ -230,6 +319,27 @@ class _ReceiveTabState extends State<_ReceiveTab> {
                     ),
                   ),
                 ),
+              if (peer != null && state.needsPin) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _pin,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'PIN shown on the sender',
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: cubit.submitPin,
+                ),
+                FilledButton.icon(
+                  onPressed: state.connecting
+                      ? null
+                      : () => cubit.submitPin(_pin.text),
+                  icon: const Icon(Icons.lock_open),
+                  label: Text(state.connecting ? 'Checking…' : 'Unlock'),
+                ),
+              ],
               if (state.error != null) ...[
                 const SizedBox(height: 8),
                 Text(
@@ -237,7 +347,7 @@ class _ReceiveTabState extends State<_ReceiveTab> {
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
               ],
-              if (peer != null && state.files.isEmpty)
+              if (peer != null && !state.needsPin && state.files.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
@@ -276,7 +386,9 @@ class _FileTile extends StatelessWidget {
         );
       case DownloadStatus.running:
         final p = d!.progress;
-        if (p != null) {
+        if (p != null && p.waiting) {
+          subtitle = 'Sender is busy. Waiting for a free slot…';
+        } else if (p != null) {
           subtitle =
               '${Formatters.bytes(p.received)} / ${Formatters.bytes(p.total)} · '
               '${Formatters.speed(p.bytesPerSecond)}';

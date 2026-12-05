@@ -5,7 +5,7 @@ No cloud, no account, no internet needed.
 
 Full plan: [docs/PLAN.md](docs/PLAN.md).
 
-## Status: Phase 1 (network proof)
+## Status: Phase 2 (sessions and server security)
 
 Done:
 - Device identity: random device ID + self-signed EC P-256 TLS certificate, stored on first run.
@@ -20,8 +20,23 @@ Done:
 - Test screen: **Share** tab (pick files, start/stop, shows `IP:port`) and
   **Receive** tab (enter `IP:port`, list, download, open).
 
-Not yet (next phases): PIN/QR sessions, automatic discovery (mDNS/UDP),
+Phase 2:
+- PIN / QR sessions: a new 6-digit PIN and QR token per share; tokens are
+  stored only as hashes, bound to the receiver's device ID, end when sharing stops.
+- Every route except `/v1/info` and `POST /v1/session` needs the session token.
+- Limits: 5 wrong PINs per minute per IP then 60 s lockout; 20 wrong PINs per
+  share then the host must make a new PIN; 16 KB request bodies; 16 connections;
+  3 downloads served at once (the rest get `503` + `Retry-After` and the
+  receiver waits automatically).
+- Host sees who is connected and what they download, and can disconnect them
+  (their download stops at once). "New PIN" button.
+- Device identity (private key) moved to Keychain / Android Keystore storage,
+  with the Phase 1 identity migrated so security codes stay the same.
+
+Not yet (next phases): QR scanning UI, automatic discovery (mDNS/UDP),
 transfer queue and history, background service. See docs/PLAN.md §25.
+Android content-URI streaming (no copy of picked files) still needs a device
+test: picked files without a path are copied to the cache for now.
 
 ## Try it on two devices
 
@@ -33,7 +48,8 @@ flutter run            # on device A, then on device B
 1. Put both devices on the same Wi-Fi (or turn on a hotspot on one and join it from the other).
 2. Device A: **Share** → **Add files** → **Start sharing**. Note the address, e.g. `192.168.1.10:47213`.
 3. Device B: **Receive** → enter that address → **Connect**. Check the security code matches device A's.
-4. Download a file. "verified" means the SHA-256 matched.
+4. Enter the PIN shown on device A → **Unlock**.
+5. Download a file. "verified" means the SHA-256 matched. Device A lists device B under **Connected**.
 
 Please record what happens on each network in `docs/network-tests.md`
 (home Wi-Fi, router without internet, Android hotspot both ways, iPhone hotspot,

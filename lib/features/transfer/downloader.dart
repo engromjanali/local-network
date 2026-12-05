@@ -11,11 +11,19 @@ import '../../protocol/dto/file_entry.dart';
 import '../connection/peer_client.dart';
 
 class DownloadProgress {
-  const DownloadProgress(this.received, this.total, this.bytesPerSecond);
+  const DownloadProgress(
+    this.received,
+    this.total,
+    this.bytesPerSecond, {
+    this.waiting = false,
+  });
 
   final int received;
   final int total;
   final double bytesPerSecond;
+
+  /// True while the sender is busy and this download waits for a slot.
+  final bool waiting;
 
   double get fraction => total == 0 ? 1 : received / total;
 }
@@ -34,10 +42,21 @@ class DownloadResult {
 /// streams to `<partialsDir>/<id>.partial`, resumes with Range/If-Range,
 /// hashes while writing, verifies, then moves the file into place.
 class Downloader {
-  Downloader({required this.downloadsDir, required this.partialsDir});
+  Downloader({
+    required this.downloadsDir,
+    required this.partialsDir,
+    this.busyTimeout = const Duration(minutes: 5),
+    this.busyDelayScale = 1.0,
+  });
 
   final Directory downloadsDir;
   final Directory partialsDir;
+
+  /// How long to keep waiting for a busy sender.
+  final Duration busyTimeout;
+
+  /// Multiplies the sender's Retry-After (tests use a small value).
+  final double busyDelayScale;
 
   Future<DownloadResult> download(
     PeerClient client,
@@ -64,21 +83,7 @@ class Downloader {
     if (from == 0 && await partial.exists()) await partial.delete();
     await meta.writeAsString(entry.etag, flush: true);
 
-    final response = await client.openDownload(
-      entry.id,
-      from: from,
-      etag: entry.etag,
-    );
-    if (response.statusCode >= 400) {
-      final body = await utf8.decodeStream(response);
-      Object? json;
-      try {
-        json = jsonDecode(body);
-      } on FormatException {
-        json = null;
-      }
-      throw PeerClient.errorFromResponse(response.statusCode, json);
-    }
+    final response = await _open(client, entry, from, onProgress, isCancelled);
     if (response.statusCode == 200) {
       from = 0; // Full body: the sender's version changed or Range was ignored.
     } else if (response.statusCode != 206) {
@@ -184,6 +189,49 @@ class Downloader {
     final done = await partial.rename(target.path);
     if (await meta.exists()) await meta.delete();
     return DownloadResult(done, verified: verified);
+  }
+
+  /// Opens the download, waiting while the sender answers `503 SERVER_BUSY`
+  /// (it serves a few downloads at a time and queues the rest).
+  Future<HttpClientResponse> _open(
+    PeerClient client,
+    FileEntry entry,
+    int from,
+    void Function(DownloadProgress)? onProgress,
+    bool Function()? isCancelled,
+  ) async {
+    final deadline = DateTime.now().add(busyTimeout);
+    while (true) {
+      final response = await client.openDownload(
+        entry.id,
+        from: from,
+        etag: entry.etag,
+      );
+      if (response.statusCode < 400) return response;
+      final body = await utf8.decodeStream(response);
+      Object? json;
+      try {
+        json = jsonDecode(body);
+      } on FormatException {
+        json = null;
+      }
+      final error = PeerClient.errorFromResponse(response.statusCode, json);
+      final retryAfter =
+          int.tryParse(
+            response.headers.value(HttpHeaders.retryAfterHeader) ?? '',
+          ) ??
+          5;
+      if (response.statusCode != 503 || DateTime.now().isAfter(deadline)) {
+        throw error;
+      }
+      onProgress?.call(DownloadProgress(from, entry.size, 0, waiting: true));
+      await Future<void>.delayed(
+        Duration(seconds: retryAfter.clamp(1, 30)) * busyDelayScale,
+      );
+      if (isCancelled?.call() ?? false) {
+        throw const AppException(AppException.cancelled, 'Download cancelled.');
+      }
+    }
   }
 
   Future<File> _uniqueTarget(String rawName) async {
