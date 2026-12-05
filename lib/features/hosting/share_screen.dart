@@ -8,6 +8,7 @@ import '../../shared/widgets/file_kind.dart';
 import 'host_cubit.dart';
 import 'share_qr_card.dart';
 import 'shared_file_registry.dart';
+import '../../l10n/l10n.dart';
 
 /// Share tab (docs/PLAN.md §6.3): pick and review files, then the sharing
 /// view with PIN, QR, address and receivers.
@@ -21,8 +22,9 @@ class ShareScreen extends StatelessWidget {
     return BlocConsumer<HostCubit, HostState>(
       listenWhen: (a, b) => b.message != null && a.message != b.message,
       listener: (context, s) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(s.message!)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.describe(s.message!))),
+        );
         context.read<HostCubit>().clearMessage();
       },
       builder: (context, state) => state.sharing
@@ -42,18 +44,16 @@ class _ReviewView extends StatelessWidget {
   Widget build(BuildContext context) {
     final cubit = context.read<HostCubit>();
     final theme = Theme.of(context);
+    final l = context.l10n;
     return Column(
       children: [
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text('Share files', style: theme.textTheme.titleLarge),
+              Text(l.shareTitle, style: theme.textTheme.titleLarge),
               const SizedBox(height: 4),
-              Text(
-                'People on the same Wi-Fi or hotspot will see '
-                '"${services.deviceName}" and can download these files.',
-              ),
+              Text(l.shareIntro(services.deviceName)),
               const SizedBox(height: 16),
               if (state.files.isEmpty)
                 _EmptyFiles(onAdd: state.busy ? null : cubit.pickFiles)
@@ -62,16 +62,17 @@ class _ReviewView extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        '${state.files.length} '
-                        '${state.files.length == 1 ? 'file' : 'files'} · '
-                        '${Formatters.bytes(state.totalBytes)}',
+                        l.fileCountSize(
+                          state.files.length,
+                          Formatters.bytes(state.totalBytes),
+                        ),
                         style: theme.textTheme.titleSmall,
                       ),
                     ),
                     TextButton.icon(
                       onPressed: state.busy ? null : cubit.pickFiles,
                       icon: const Icon(Icons.add),
-                      label: const Text('Add files'),
+                      label: Text(l.addFiles),
                     ),
                   ],
                 ),
@@ -95,7 +96,7 @@ class _ReviewView extends StatelessWidget {
               ),
               onPressed: state.busy || state.files.isEmpty ? null : cubit.start,
               icon: const Icon(Icons.wifi_tethering),
-              label: const Text('Start sharing'),
+              label: Text(l.startSharing),
             ),
           ),
         ),
@@ -112,6 +113,7 @@ class _EmptyFiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = context.l10n;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -119,12 +121,12 @@ class _EmptyFiles extends StatelessWidget {
           children: [
             Icon(Icons.upload_file, size: 48, color: theme.colorScheme.primary),
             const SizedBox(height: 8),
-            const Text('Pick the files you want to share.'),
+            Text(l.pickFilesHint),
             const SizedBox(height: 12),
             FilledButton.tonalIcon(
               onPressed: onAdd,
               icon: const Icon(Icons.add),
-              label: const Text('Pick files'),
+              label: Text(l.pickFiles),
             ),
           ],
         ),
@@ -147,7 +149,7 @@ class _SharedFileTile extends StatelessWidget {
     subtitle: Text(Formatters.bytes(file.size)),
     trailing: IconButton(
       icon: const Icon(Icons.close),
-      tooltip: 'Remove ${file.name}',
+      tooltip: context.l10n.removeFile(file.name),
       onPressed: onRemove,
     ),
   );
@@ -162,24 +164,20 @@ class _SharingView extends StatelessWidget {
   Future<void> _confirmStop(BuildContext context) async {
     final cubit = context.read<HostCubit>();
     if (state.receivers.isEmpty) return cubit.stop();
+    final l = context.l10n;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Stop sharing?'),
-        content: Text(
-          '${state.receivers.length} '
-          '${state.receivers.length == 1 ? 'person is' : 'people are'} '
-          'connected. Their downloads will stop; they can resume if you '
-          'share again.',
-        ),
+        title: Text(l.stopSharingQ),
+        content: Text(l.stopSharingBody(state.receivers.length)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep sharing'),
+            child: Text(l.keepSharing),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Stop'),
+            child: Text(l.stop),
           ),
         ],
       ),
@@ -191,6 +189,7 @@ class _SharingView extends StatelessWidget {
   Widget build(BuildContext context) {
     final cubit = context.read<HostCubit>();
     final theme = Theme.of(context);
+    final l = context.l10n;
     final stopsAt = state.stopsAt;
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -198,13 +197,10 @@ class _SharingView extends StatelessWidget {
         if (state.networkLost)
           Card(
             color: theme.colorScheme.errorContainer,
-            child: const ListTile(
-              leading: Icon(Icons.wifi_off),
-              title: Text('No local network'),
-              subtitle: Text(
-                'Nobody can reach you right now. Reconnect to Wi-Fi or turn '
-                'hotspot back on; sharing continues by itself.',
-              ),
+            child: ListTile(
+              leading: const Icon(Icons.wifi_off),
+              title: Text(l.noLocalNetwork),
+              subtitle: Text(l.networkLostBody),
             ),
           ),
         Row(
@@ -213,7 +209,7 @@ class _SharingView extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Sharing as ${services.deviceName}',
+                l.sharingAs(services.deviceName),
                 style: theme.textTheme.titleMedium,
               ),
             ),
@@ -223,8 +219,7 @@ class _SharingView extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              'Stops by itself at '
-              '${TimeOfDay.fromDateTime(stopsAt).format(context)}.',
+              l.stopsAt(TimeOfDay.fromDateTime(stopsAt).format(context)),
               style: theme.textTheme.bodySmall,
             ),
           ),
@@ -238,14 +233,14 @@ class _SharingView extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'Files (${state.files.length})',
+                l.filesCount(state.files.length),
                 style: theme.textTheme.titleSmall,
               ),
             ),
             TextButton.icon(
               onPressed: state.busy ? null : cubit.pickFiles,
               icon: const Icon(Icons.add),
-              label: const Text('Add files'),
+              label: Text(l.addFiles),
             ),
           ],
         ),
@@ -256,7 +251,7 @@ class _SharingView extends StatelessWidget {
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
           onPressed: () => _confirmStop(context),
           icon: const Icon(Icons.stop),
-          label: const Text('Stop sharing'),
+          label: Text(l.stopSharing),
         ),
       ],
     );
@@ -272,6 +267,7 @@ class _PinCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = context.l10n;
     final pin = state.pin ?? '------';
     return Card(
       color: theme.colorScheme.primaryContainer,
@@ -279,9 +275,9 @@ class _PinCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            Text('PIN', style: theme.textTheme.labelLarge),
+            Text(l.pin, style: theme.textTheme.labelLarge),
             Semantics(
-              label: 'PIN ${pin.split('').join(' ')}',
+              label: l.pinSpoken(pin.split('').join(' ')),
               excludeSemantics: true,
               child: Text(
                 '${pin.substring(0, 3)} ${pin.substring(3)}',
@@ -293,14 +289,14 @@ class _PinCard extends StatelessWidget {
             ),
             if (state.pinLocked)
               Text(
-                'Too many wrong tries. Make a new PIN to let people in.',
+                l.pinLockedHost,
                 textAlign: TextAlign.center,
                 style: TextStyle(color: theme.colorScheme.error),
               ),
             TextButton.icon(
               onPressed: onNewPin,
               icon: const Icon(Icons.refresh),
-              label: const Text('New PIN'),
+              label: Text(l.newPin),
             ),
           ],
         ),
@@ -318,16 +314,14 @@ class _AddressCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = context.l10n;
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Text(
-              'Or enter this address',
-              style: theme.textTheme.titleSmall,
-            ),
+            child: Text(l.orEnterAddress, style: theme.textTheme.titleSmall),
           ),
           for (final a in state.addresses)
             ListTile(
@@ -337,21 +331,20 @@ class _AddressCard extends StatelessWidget {
               ),
               trailing: IconButton(
                 icon: const Icon(Icons.copy),
-                tooltip: 'Copy address',
+                tooltip: l.copyAddress,
                 onPressed: () {
                   Clipboard.setData(
                     ClipboardData(text: '${a.address}:${state.port}'),
                   );
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Address copied')),
-                  );
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(l.addressCopied)));
                 },
               ),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Text(
-              'They should see security code $securityCode.',
+              l.theyShouldSee(securityCode),
               style: theme.textTheme.bodySmall,
             ),
           ),
@@ -370,6 +363,7 @@ class _ReceiversCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = context.l10n;
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -377,14 +371,14 @@ class _ReceiversCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Text(
-              'Connected (${state.receivers.length})',
+              l.connectedCount(state.receivers.length),
               style: theme.textTheme.titleSmall,
             ),
           ),
           if (state.receivers.isEmpty)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Text('Waiting for someone to connect…'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(l.waitingForReceivers),
             ),
           for (final r in state.receivers)
             ListTile(
@@ -392,14 +386,14 @@ class _ReceiversCard extends StatelessWidget {
               title: Text(r.name),
               subtitle: Text(
                 r.activeDownloads.isEmpty
-                    ? 'Connected · ${r.address}'
-                    : 'Downloading ${r.activeDownloads.join(', ')}',
+                    ? l.receiverConnected(r.address)
+                    : l.receiverDownloading(r.activeDownloads.join(', ')),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
               trailing: IconButton(
                 icon: const Icon(Icons.person_remove_outlined),
-                tooltip: 'Disconnect ${r.name}',
+                tooltip: l.disconnectName(r.name),
                 onPressed: () => onKick(r.id),
               ),
             ),

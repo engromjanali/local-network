@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_services.dart';
+import '../../l10n/l10n.dart';
 import '../transfer/downloader.dart';
 import 'diagnostics_screen.dart';
 import 'settings_cubit.dart';
@@ -14,12 +15,16 @@ class SettingsScreen extends StatelessWidget {
 
   static const appVersion = '0.5.0';
 
+  /// Language names are shown in their own language.
+  static const _languageNames = {'en': 'English', 'bn': 'বাংলা'};
+
   Future<void> _editName(BuildContext context, SettingsCubit cubit) =>
       showDialog<void>(
         context: context,
         builder: (_) => _NameDialog(cubit: cubit),
       );
 
+  /// Single-choice dialog; null when dismissed.
   Future<T?> _choose<T>(
     BuildContext context,
     String title,
@@ -44,9 +49,16 @@ class SettingsScreen extends StatelessWidget {
     ),
   );
 
-  static String conflictLabel(ConflictPolicy p) => switch (p) {
-    ConflictPolicy.rename => 'Keep both (rename the new one)',
-    ConflictPolicy.overwrite => 'Replace the old file',
+  static String conflictLabel(AppLocalizations l, ConflictPolicy p) =>
+      switch (p) {
+        ConflictPolicy.rename => l.conflictRename,
+        ConflictPolicy.overwrite => l.conflictOverwrite,
+      };
+
+  static String autoStopLabel(AppLocalizations l, AutoStop a) => switch (a) {
+    AutoStop.never => l.autoStopNever,
+    AutoStop.min15 => l.autoStop15,
+    AutoStop.hour1 => l.autoStop60,
   };
 
   @override
@@ -55,76 +67,92 @@ class SettingsScreen extends StatelessWidget {
       builder: (context, s) {
         final cubit = context.read<SettingsCubit>();
         final theme = Theme.of(context);
+        final l = context.l10n;
         Widget header(String text) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
-          child: Text(
-            text,
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: theme.colorScheme.primary,
+          child: Semantics(
+            header: true,
+            child: Text(
+              text,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
             ),
           ),
         );
         return ListView(
           children: [
-            header('This device'),
+            header(l.settingsDevice),
             ListTile(
               leading: const Icon(Icons.badge_outlined),
-              title: const Text('Device name'),
+              title: Text(l.deviceName),
               subtitle: Text(s.deviceName),
               onTap: () => _editName(context, cubit),
             ),
             ListTile(
               leading: const Icon(Icons.verified_user_outlined),
-              title: const Text('Security code'),
+              title: Text(l.securityCodeTitle),
               subtitle: Text(
-                '${services.identity.shortCode}\n'
-                'Others check this code before entering your PIN.',
+                '${services.identity.shortCode}\n${l.securityCodeHelp}',
               ),
               isThreeLine: true,
             ),
-            header('Sharing'),
+            ListTile(
+              leading: const Icon(Icons.translate),
+              title: Text(l.language),
+              subtitle: Text(_languageNames[s.language] ?? l.languageSystem),
+              onTap: () async {
+                // '' stands for "system", since null means "dismissed".
+                final v = await _choose(context, l.language, [
+                  ('', l.languageSystem),
+                  for (final code in SettingsCubit.languages)
+                    (code, _languageNames[code]!),
+                ], s.language ?? '');
+                if (v != null) await cubit.setLanguage(v.isEmpty ? null : v);
+              },
+            ),
+            header(l.settingsSharing),
             SwitchListTile(
               secondary: const Icon(Icons.visibility_outlined),
-              title: const Text('Visible to nearby devices'),
-              subtitle: const Text(
-                'Off: people connect only with your QR code or address.',
-              ),
+              title: Text(l.visible),
+              subtitle: Text(l.visibleHelp),
               value: s.visible,
               onChanged: cubit.setVisible,
             ),
             ListTile(
               leading: const Icon(Icons.timer_outlined),
-              title: const Text('Stop sharing automatically'),
-              subtitle: Text(s.autoStop.label),
+              title: Text(l.autoStop),
+              subtitle: Text(autoStopLabel(l, s.autoStop)),
               onTap: () async {
-                final v = await _choose(context, 'Stop sharing', [
-                  for (final a in AutoStop.values) (a, a.label),
+                final v = await _choose(context, l.autoStop, [
+                  for (final a in AutoStop.values) (a, autoStopLabel(l, a)),
                 ], s.autoStop);
                 if (v != null) await cubit.setAutoStop(v);
               },
             ),
-            header('Receiving'),
+            header(l.settingsReceiving),
             ListTile(
               leading: const Icon(Icons.folder_outlined),
-              title: const Text('Save location'),
+              title: Text(l.saveLocation),
               subtitle: Text(services.downloadsDir.path),
             ),
             ListTile(
               leading: const Icon(Icons.file_copy_outlined),
-              title: const Text('If a file with that name exists'),
-              subtitle: Text(conflictLabel(s.conflictPolicy)),
+              title: Text(l.sameName),
+              subtitle: Text(conflictLabel(l, s.conflictPolicy)),
               onTap: () async {
-                final v = await _choose(context, 'Same name', [
-                  for (final p in ConflictPolicy.values) (p, conflictLabel(p)),
+                final v = await _choose(context, l.sameNameTitle, [
+                  for (final p in ConflictPolicy.values)
+                    (p, conflictLabel(l, p)),
                 ], s.conflictPolicy);
                 if (v != null) await cubit.setConflictPolicy(v);
               },
             ),
-            header('Help'),
+            header(l.settingsHelp),
             ListTile(
               leading: const Icon(Icons.network_check),
-              title: const Text('Network diagnostics'),
-              subtitle: const Text("When devices can't find each other"),
+              title: Text(l.diagnostics),
+              subtitle: Text(l.diagnosticsHelp),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => DiagnosticsScreen(services: services),
@@ -133,15 +161,9 @@ class SettingsScreen extends StatelessWidget {
             ),
             AboutListTile(
               icon: const Icon(Icons.info_outline),
-              applicationName: 'LanShare',
+              applicationName: l.appTitle,
               applicationVersion: appVersion,
-              aboutBoxChildren: const [
-                Text(
-                  'Files go straight from one device to the other over your '
-                  'local network, encrypted. Nothing is uploaded and no '
-                  'account is needed.',
-                ),
-              ],
+              aboutBoxChildren: [Text(l.aboutBody)],
             ),
             const SizedBox(height: 24),
           ],
@@ -165,7 +187,7 @@ class _NameDialogState extends State<_NameDialog> {
   late final _controller = TextEditingController(
     text: widget.cubit.state.deviceName,
   );
-  String? _error;
+  NameProblem? _problem;
 
   @override
   void dispose() {
@@ -179,29 +201,38 @@ class _NameDialogState extends State<_NameDialog> {
     if (problem == null) {
       Navigator.pop(context);
     } else {
-      setState(() => _error = problem);
+      setState(() => _problem = problem);
     }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Device name'),
-    content: TextField(
-      controller: _controller,
-      autofocus: true,
-      maxLength: SettingsCubit.maxNameLength,
-      decoration: InputDecoration(
-        helperText: 'Nearby devices see this name.',
-        errorText: _error,
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return AlertDialog(
+      title: Text(l.deviceName),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: SettingsCubit.maxNameLength,
+        decoration: InputDecoration(
+          helperText: l.deviceNameHelp,
+          errorText: nameProblemText(l, _problem),
+        ),
+        onSubmitted: (_) => _save(),
       ),
-      onSubmitted: (_) => _save(),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(onPressed: _save, child: const Text('Save')),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
+        FilledButton(onPressed: _save, child: Text(l.save)),
+      ],
+    );
+  }
 }
+
+String? nameProblemText(AppLocalizations l, NameProblem? p) => switch (p) {
+  null => null,
+  NameProblem.empty => l.nameEmpty,
+  NameProblem.tooLong => l.nameTooLong(SettingsCubit.maxNameLength),
+};

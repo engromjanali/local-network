@@ -189,7 +189,7 @@ void main() {
         (all) =>
             all.single.status == TransferStatus.interrupted &&
             all.single.attempts == 2 &&
-            all.single.errorMessage != 'Connection lost. Retrying…',
+            all.single.errorMessage != TransferManager.retryingMessage,
       );
       await Future<void>.delayed(const Duration(milliseconds: 100));
       final stuck = m.transfers.single;

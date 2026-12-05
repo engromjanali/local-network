@@ -37,7 +37,7 @@ class ReceiveState {
 
   /// Latest transfer per file ID of this peer.
   final Map<String, Transfer> transfers;
-  final String? error;
+  final AppException? error;
 
   /// Too many wrong PINs: no new try before this time.
   final DateTime? lockedUntil;
@@ -50,7 +50,7 @@ class ReceiveState {
     bool? needsPin,
     List<FileEntry>? files,
     Map<String, Transfer>? transfers,
-    String? Function()? error,
+    AppException? Function()? error,
     DateTime? Function()? lockedUntil,
   }) => ReceiveState(
     connecting: connecting ?? this.connecting,
@@ -77,7 +77,7 @@ class ReceiveCubit extends Cubit<ReceiveState> {
         state.copyWith(
           needsPin: backToPin,
           files: backToPin ? const [] : null,
-          error: () => problem.error.message,
+          error: () => problem.error,
         ),
       );
     });
@@ -106,7 +106,12 @@ class ReceiveCubit extends Cubit<ReceiveState> {
     final address = parseAddress(input);
     if (address == null) {
       emit(
-        const ReceiveState(error: 'Enter an address like 192.168.1.10:47213.'),
+        const ReceiveState(
+          error: AppException(
+            AppException.invalidAddress,
+            'Enter an address like 192.168.1.10:47213.',
+          ),
+        ),
       );
       return;
     }
@@ -129,7 +134,14 @@ class ReceiveCubit extends Cubit<ReceiveState> {
   Future<void> connectQr(String raw) async {
     final qr = QrPayload.tryParse(raw);
     if (qr == null) {
-      emit(const ReceiveState(error: "That isn't a LanShare QR code."));
+      emit(
+        const ReceiveState(
+          error: AppException(
+            AppException.notQrCode,
+            "That isn't a LanShare QR code.",
+          ),
+        ),
+      );
       return;
     }
     final ok = await _open(
@@ -173,7 +185,15 @@ class ReceiveCubit extends Cubit<ReceiveState> {
       }
       if (!peer.sharing) {
         conn.client.close();
-        emit(ReceiveState(error: "${peer.name} isn't sharing right now."));
+        emit(
+          ReceiveState(
+            error: AppException(
+              AppException.peerNotSharing,
+              "${peer.name} isn't sharing right now.",
+              args: {'name': peer.name},
+            ),
+          ),
+        );
         return false;
       }
       _client = conn.client;
@@ -197,11 +217,9 @@ class ReceiveCubit extends Cubit<ReceiveState> {
   }
 
   /// Turns "can't reach" into advice about the network (docs/PLAN.md §9.3).
-  String _explain(AppException e, String target, bool wasDiscovered) {
+  AppException _explain(AppException e, String target, bool wasDiscovered) {
     final outcome = e.outcome;
-    if (e.code != AppException.peerUnreachable || outcome == null) {
-      return e.message;
-    }
+    if (e.code != AppException.peerUnreachable || outcome == null) return e;
     final verdict = Reachability.verdict(
       ownAddresses: [
         for (final a in services.network.current.addresses) a.address,
@@ -210,9 +228,7 @@ class ReceiveCubit extends Cubit<ReceiveState> {
       outcome: outcome,
       wasDiscovered: wasDiscovered,
     );
-    return verdict == NetworkVerdict.ok
-        ? e.message
-        : Reachability.message(verdict);
+    return Reachability.explain(verdict) ?? e;
   }
 
   /// Unlocks the share with the PIN shown on the sender, then resumes any
@@ -220,7 +236,14 @@ class ReceiveCubit extends Cubit<ReceiveState> {
   Future<void> submitPin(String pin) async {
     final clean = pin.trim();
     if (!RegExp(r'^\d{6}$').hasMatch(clean)) {
-      emit(state.copyWith(error: () => 'The PIN has 6 digits.'));
+      emit(
+        state.copyWith(
+          error: () => const AppException(
+            AppException.pinFormat,
+            'The PIN has 6 digits.',
+          ),
+        ),
+      );
       return;
     }
     await _unlock(SessionRequest.pin(clean, client: _clientInfo));
@@ -250,7 +273,7 @@ class ReceiveCubit extends Cubit<ReceiveState> {
       emit(
         state.copyWith(
           connecting: false,
-          error: () => e.message,
+          error: () => e,
           lockedUntil: () =>
               wait == null ? null : DateTime.now().add(Duration(seconds: wait)),
         ),
@@ -272,7 +295,7 @@ class ReceiveCubit extends Cubit<ReceiveState> {
         state.copyWith(
           needsPin: backToPin,
           files: backToPin ? const [] : null,
-          error: () => e.message,
+          error: () => e,
         ),
       );
     }

@@ -239,6 +239,7 @@ class PeerClient {
       AppException.peerUnreachable,
       "Can't reach $host:$port. Make sure both devices are on the same Wi-Fi or hotspot.",
       outcome: outcome,
+      args: {'address': '$host:$port'},
     );
   }
 
@@ -250,6 +251,7 @@ class PeerClient {
         error.code,
         error.message,
         retryAfter: error.retryAfter,
+        args: {if (error.triesLeft != null) 'triesLeft': error.triesLeft!},
       );
     }
     return AppException(

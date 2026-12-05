@@ -4,6 +4,7 @@ import 'package:open_filex/open_filex.dart';
 
 import '../../core/utils/formatters.dart';
 import '../../shared/widgets/file_kind.dart';
+import '../../l10n/l10n.dart';
 import 'transfer.dart';
 import 'transfer_widgets.dart';
 import 'transfers_cubit.dart';
@@ -29,17 +30,18 @@ class TransferDetailScreen extends StatelessWidget {
           ...state.active,
           ...state.history,
         ].where((t) => t.id == transferId).firstOrNull;
+        final l = context.l10n;
         if (t == null) {
           return Scaffold(
             appBar: AppBar(),
-            body: const Center(child: Text('This transfer was removed.')),
+            body: Center(child: Text(l.transferRemoved)),
           );
         }
         final cubit = context.read<TransfersCubit>();
         final theme = Theme.of(context);
         final done = t.status == TransferStatus.completed;
         return Scaffold(
-          appBar: AppBar(title: const Text('Transfer')),
+          appBar: AppBar(title: Text(l.transfer)),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -53,27 +55,25 @@ class TransferDetailScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(statusText(t)),
+              Text(statusText(l, t)),
               if (!t.status.isFinal) ...[
                 const SizedBox(height: 8),
                 LinearProgressIndicator(value: t.fraction),
               ],
               const Divider(height: 32),
-              _Row('From', t.peer.name),
-              _Row('Size', Formatters.bytes(t.totalBytes)),
-              _Row('Received', Formatters.bytes(t.transferredBytes)),
-              _Row('Started', _time(t.createdAt)),
-              _Row('Finished', _time(t.completedAt)),
+              _Row(l.detailFrom, t.peer.name),
+              _Row(l.detailSize, Formatters.bytes(t.totalBytes)),
+              _Row(l.detailReceived, Formatters.bytes(t.transferredBytes)),
+              _Row(l.detailStarted, _time(t.createdAt)),
+              _Row(l.detailFinished, _time(t.completedAt)),
               if (done)
                 _Row(
-                  'Check',
-                  t.verified
-                      ? 'Verified (SHA-256 matched)'
-                      : 'Size checked only',
+                  l.detailCheck,
+                  t.verified ? l.detailVerified : l.detailSizeOnly,
                 ),
-              if (t.finalPath != null) _Row('Saved to', t.finalPath!),
+              if (t.finalPath != null) _Row(l.detailSavedTo, t.finalPath!),
               if (t.errorMessage != null && !done)
-                _Row('Problem', t.errorMessage!, error: true),
+                _Row(l.detailProblem, problemText(l, t), error: true),
               const SizedBox(height: 24),
               Wrap(
                 spacing: 8,
@@ -83,19 +83,19 @@ class TransferDetailScreen extends StatelessWidget {
                     FilledButton.icon(
                       onPressed: () => OpenFilex.open(t.finalPath!),
                       icon: const Icon(Icons.open_in_new),
-                      label: const Text('Open'),
+                      label: Text(l.open),
                     ),
                   if (t.status == TransferStatus.interrupted)
                     FilledButton.icon(
                       onPressed: () => cubit.resume(t.id),
                       icon: const Icon(Icons.play_arrow),
-                      label: const Text('Resume'),
+                      label: Text(l.resume),
                     ),
                   if (!t.status.isFinal)
                     OutlinedButton.icon(
                       onPressed: () => cubit.cancel(t.id),
                       icon: const Icon(Icons.close),
-                      label: const Text('Cancel'),
+                      label: Text(l.cancel),
                     ),
                   if (t.status.isFinal)
                     OutlinedButton.icon(
@@ -104,7 +104,7 @@ class TransferDetailScreen extends StatelessWidget {
                         if (context.mounted) Navigator.pop(context);
                       },
                       icon: const Icon(Icons.delete_outline),
-                      label: const Text('Remove from history'),
+                      label: Text(l.removeFromHistory),
                     ),
                 ],
               ),

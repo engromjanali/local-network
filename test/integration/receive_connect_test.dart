@@ -5,7 +5,7 @@ import 'package:lan_share/core/security/device_identity.dart';
 import 'package:lan_share/features/discovery/advert.dart';
 import 'package:lan_share/features/discovery/discovered_peer.dart';
 import 'package:lan_share/features/discovery/qr_payload.dart';
-import 'package:lan_share/features/discovery/reachability.dart';
+import 'package:lan_share/core/errors/app_exception.dart';
 import 'package:lan_share/features/hosting/local_server.dart';
 import 'package:lan_share/features/hosting/shared_file_registry.dart';
 import 'package:lan_share/features/connection/receive_cubit.dart';
@@ -72,7 +72,7 @@ void main() {
     await cubit.connectQr(qr.encode());
     expect(cubit.state.peer, isNotNull);
     expect(cubit.state.needsPin, isTrue);
-    expect(cubit.state.error, isNotNull);
+    expect(cubit.state.error?.code, 'QR_TOKEN_INVALID');
   });
 
   test('nearby peer connects pinned, then PIN unlocks', () async {
@@ -101,10 +101,7 @@ void main() {
       final closed = s.port;
       await s.close();
       await cubit.connect('127.0.0.1:$closed');
-      expect(
-        cubit.state.error,
-        Reachability.message(NetworkVerdict.notListening),
-      );
+      expect(cubit.state.error?.code, AppException.peerNotListening);
     },
   );
 }

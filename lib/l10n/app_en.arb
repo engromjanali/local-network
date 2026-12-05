@@ -1,0 +1,619 @@
+{
+  "@@locale": "en",
+  "appTitle": "LanShare",
+  "tabNearby": "Nearby",
+  "tabShare": "Share",
+  "tabTransfers": "Transfers",
+  "tabSettings": "Settings",
+  "sharingBar": "Sharing",
+  "sharingBarPin": "Sharing · PIN {pin}",
+  "@sharingBarPin": {
+    "placeholders": {
+      "pin": {
+        "type": "String"
+      }
+    }
+  },
+  "cancel": "Cancel",
+  "save": "Save",
+  "clear": "Clear",
+  "dismiss": "Dismiss",
+  "disconnect": "Disconnect",
+  "refresh": "Refresh",
+  "open": "Open",
+  "resume": "Resume",
+  "discard": "Discard",
+  "tryAgain": "Try again",
+  "removeFromHistory": "Remove from history",
+  "next": "Next",
+  "connect": "Connect",
+  "address": "Address",
+  "addressHint": "192.168.1.10:47213",
+  "yes": "Yes",
+  "no": "No",
+  "securityCode": "Security code {code}",
+  "@securityCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "connectedTo": "Connected to {name}",
+  "@connectedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "netWifi": "Wi-Fi",
+  "netHotspot": "Hotspot",
+  "netEthernet": "Ethernet",
+  "netOther": "Network",
+  "netChip": "{kind} · {address}",
+  "@netChip": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "noLocalNetwork": "No local network",
+  "nearbyTitle": "Nearby devices",
+  "lookAgain": "Look again",
+  "looking": "Looking for devices that are sharing…",
+  "filesShared": "{count, plural, =1{1 file shared} other{{count} files shared}}",
+  "@filesShared": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peerSharingAt": "Sharing · {address}",
+  "@peerSharingAt": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "peerNotSharing": "Not sharing",
+  "scanQr": "Scan QR code",
+  "enterAddress": "Enter address",
+  "helpTitle": "Can't find it?",
+  "helpSharing": "• Make sure the other device tapped Start sharing.",
+  "helpSameNetwork": "• Both devices must be on the same Wi-Fi or hotspot.",
+  "helpScan": "• Scan the QR code on the sender instead.",
+  "helpAddress": "• Or enter the address shown on the sender's screen.",
+  "helpIsolation": "• Campus, hotel and public Wi-Fi often block devices from seeing each other: use a phone hotspot instead.",
+  "enterPin": "Enter PIN",
+  "enterPinOf": "Enter the PIN shown on {name}",
+  "@enterPinOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "checkSecurityCode": "Security code {code}: check it matches the sender.",
+  "@checkSecurityCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pinLockedFor": "Too many tries. Try again in {seconds} s.",
+  "@pinLockedFor": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "checking": "Checking…",
+  "unlock": "Unlock",
+  "pinBoxesLabel": "PIN, 6 digits",
+  "enterAddressTitle": "Enter the address shown on the sender",
+  "kindAll": "All",
+  "kindImages": "Images",
+  "kindVideos": "Videos",
+  "kindAudio": "Audio",
+  "kindDocuments": "Documents",
+  "kindApps": "Apps",
+  "kindOther": "Other",
+  "sortBy": "Sort",
+  "sortByName": "By name",
+  "sortBySize": "By size",
+  "sortByType": "By type",
+  "files": "Files",
+  "downloadingOne": "Downloading {name}",
+  "@downloadingOne": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadingMany": "Downloading {count} files",
+  "@downloadingMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nothingShared": "This device isn't sharing anything right now. Pull down to refresh.",
+  "selectAll": "Select all ({count})",
+  "@selectAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unselectAll": "Unselect all",
+  "downloadSelected": "Download ({count}) · {size}",
+  "@downloadSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "download": "Download",
+  "scanNotLanShare": "That isn't a LanShare code.",
+  "scanNoPermission": "LanShare needs the camera to scan. Allow it in Settings, or connect another way.",
+  "scanNoCamera": "The camera isn't available. Connect another way.",
+  "scanHint": "Point at the QR code on the sending device.",
+  "shareTitle": "Share files",
+  "shareIntro": "People on the same Wi-Fi or hotspot will see \"{name}\" and can download these files.",
+  "@shareIntro": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fileCountSize": "{count, plural, =1{1 file} other{{count} files}} · {size}",
+  "@fileCountSize": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "addFiles": "Add files",
+  "pickFiles": "Pick files",
+  "pickFilesHint": "Pick the files you want to share.",
+  "startSharing": "Start sharing",
+  "stopSharing": "Stop sharing",
+  "removeFile": "Remove {name}",
+  "@removeFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "stopSharingQ": "Stop sharing?",
+  "stopSharingBody": "{count, plural, =1{1 person is connected} other{{count} people are connected}}. Their downloads will stop; they can resume if you share again.",
+  "@stopSharingBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keepSharing": "Keep sharing",
+  "stop": "Stop",
+  "networkLostBody": "Nobody can reach you right now. Reconnect to Wi-Fi or turn hotspot back on; sharing continues by itself.",
+  "sharingAs": "Sharing as {name}",
+  "@sharingAs": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "stopsAt": "Stops by itself at {time}.",
+  "@stopsAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "filesCount": "Files ({count})",
+  "@filesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pin": "PIN",
+  "pinSpoken": "PIN {digits}",
+  "@pinSpoken": {
+    "placeholders": {
+      "digits": {
+        "type": "String"
+      }
+    }
+  },
+  "pinLockedHost": "Too many wrong tries. Make a new PIN to let people in.",
+  "newPin": "New PIN",
+  "orEnterAddress": "Or enter this address",
+  "copyAddress": "Copy address",
+  "addressCopied": "Address copied",
+  "theyShouldSee": "They should see security code {code}.",
+  "@theyShouldSee": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "connectedCount": "Connected ({count})",
+  "@connectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "waitingForReceivers": "Waiting for someone to connect…",
+  "receiverConnected": "Connected · {address}",
+  "@receiverConnected": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "receiverDownloading": "Downloading {names}",
+  "@receiverDownloading": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "disconnectName": "Disconnect {name}",
+  "@disconnectName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "scanToConnect": "Scan to connect",
+  "qrSemantics": "QR code to connect to this device",
+  "noPinWhenScanning": "No PIN needed when scanning.",
+  "filesAdded": "{count, plural, =1{1 file added from another app} other{{count} files added from another app}}",
+  "@filesAdded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filterAll": "All",
+  "filterCompleted": "Completed",
+  "filterFailed": "Failed",
+  "clearHistoryQ": "Clear history?",
+  "clearHistoryBody": "This removes the list only. Downloaded files stay on your device.",
+  "activeCount": "Active ({count})",
+  "@activeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "history": "History",
+  "nothingHere": "Nothing here.",
+  "noTransfers": "No transfers yet.",
+  "noTransfersHint": "Files you download from nearby devices show up here.",
+  "transferRemoved": "This transfer was removed.",
+  "transfer": "Transfer",
+  "detailFrom": "From",
+  "detailSize": "Size",
+  "detailReceived": "Received",
+  "detailStarted": "Started",
+  "detailFinished": "Finished",
+  "detailCheck": "Check",
+  "detailVerified": "Verified (SHA-256 matched)",
+  "detailSizeOnly": "Size checked only",
+  "detailSavedTo": "Saved to",
+  "detailProblem": "Problem",
+  "statusQueued": "Queued · {size}",
+  "@statusQueued": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "statusWaiting": "Sender is busy. Waiting for a free slot…",
+  "statusProgress": "{done} / {total} · {speed}",
+  "@statusProgress": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "statusTimeLeft": "{time} left",
+  "@statusTimeLeft": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "statusVerifying": "Checking the file…",
+  "statusRetrying": "Connection lost. Retrying…",
+  "statusSaved": "{done} of {total} saved",
+  "@statusSaved": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "statusCompleted": "{size} · {check} · from {name}",
+  "@statusCompleted": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "check": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "verified": "verified",
+  "sizeChecked": "size checked",
+  "statusCancelled": "Cancelled",
+  "statusFailed": "Download failed.",
+  "durationSeconds": "{n} s",
+  "@durationSeconds": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "durationMinutes": "{n} min",
+  "@durationMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHours": "{h} h {m} min",
+  "@durationHours": {
+    "placeholders": {
+      "h": {
+        "type": "int"
+      },
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "progressAnnounce": "{name}: {percent}%",
+  "@progressAnnounce": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadDone": "{name} downloaded",
+  "@downloadDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsDevice": "This device",
+  "deviceName": "Device name",
+  "deviceNameHelp": "Nearby devices see this name.",
+  "nameEmpty": "Enter a name.",
+  "nameTooLong": "Use at most {max} characters.",
+  "@nameTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "securityCodeTitle": "Security code",
+  "securityCodeHelp": "Others check this code before entering your PIN.",
+  "settingsSharing": "Sharing",
+  "visible": "Visible to nearby devices",
+  "visibleHelp": "Off: people connect only with your QR code or address.",
+  "autoStop": "Stop sharing automatically",
+  "autoStopNever": "Never",
+  "autoStop15": "After 15 minutes",
+  "autoStop60": "After 1 hour",
+  "settingsReceiving": "Receiving",
+  "saveLocation": "Save location",
+  "sameName": "If a file with that name exists",
+  "sameNameTitle": "Same name",
+  "conflictRename": "Keep both (rename the new one)",
+  "conflictOverwrite": "Replace the old file",
+  "settingsHelp": "Help",
+  "diagnostics": "Network diagnostics",
+  "diagnosticsHelp": "When devices can't find each other",
+  "language": "Language",
+  "languageSystem": "System default",
+  "aboutBody": "Files go straight from one device to the other over your local network, encrypted. Nothing is uploaded and no account is needed.",
+  "diagInterfaces": "Interfaces",
+  "diagNoInterfaces": "No IPv4 interfaces.",
+  "diagUsed": "Used for sharing ({kind})",
+  "@diagUsed": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "diagNotPrivate": "Not used: not a local-network address",
+  "diagExcluded": "Not used: VPN, mobile data or virtual interface",
+  "diagDiscovery": "Discovery",
+  "diagMdns": "mDNS works on this device",
+  "diagBrowsing": "Looking for devices",
+  "diagAdvertising": "Announcing this device",
+  "diagUdp": "UDP fallback",
+  "diagUdpNa": "Not on this platform",
+  "diagSeen": "Devices seen",
+  "diagTest": "Test a connection",
+  "diagTestButton": "Test",
+  "diagTesting": "Testing…",
+  "diagOk": "OK in {ms} ms: {name}, security code {code}, {state}.",
+  "@diagOk": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "diagSharing": "sharing",
+  "diagNotSharing": "not sharing",
+  "diagFailed": "Failed after {ms} ms ({reason}).",
+  "@diagFailed": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "obWelcomeTitle": "Share files nearby",
+  "obWelcomeBody": "Send photos, videos and documents to people on the same Wi-Fi or hotspot. No internet, no account, nothing uploaded.",
+  "obNameTitle": "Name this device",
+  "obNameBody": "Nearby devices will see this name.",
+  "obPermTitle": "Permissions",
+  "obPermIos": "iOS will ask to find devices on your local network. Tap Allow, or nearby devices won't show up.\n\nThe camera is used only when you scan a QR code.",
+  "obPermOther": "LanShare only talks to devices on your own network.\n\nThe camera is used only when you scan a QR code.",
+  "obStart": "Get started",
+  "obStep": "Step {step} of {total}",
+  "@obStep": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "errInvalidAddress": "Enter an address like 192.168.1.10:47213.",
+  "errNotQrCode": "That isn't a LanShare QR code.",
+  "errPeerNotSharing": "{name} isn't sharing right now.",
+  "@errPeerNotSharing": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "errPinFormat": "The PIN has 6 digits.",
+  "errNoLan": "Connect to Wi-Fi or turn on hotspot first.",
+  "errIsolation": "This network doesn't let devices talk to each other (common on campus, hotel and public Wi-Fi). Turn on a hotspot on one phone and connect the other one to it.",
+  "errDifferentNetwork": "That address isn't on your network. Make sure both devices are on the same Wi-Fi or hotspot.",
+  "errNotListening": "The other device isn't sharing right now. Ask them to tap Start sharing.",
+  "errNoFiles": "Add at least one file first.",
+  "errAddFiles": "Couldn't add those files. Try again.",
+  "errStartSharing": "Couldn't start sharing. Try again.",
+  "errAutoStopped": "Sharing stopped after {minutes} minutes.",
+  "@errAutoStopped": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "errUnreachable": "Can't reach that device. Make sure both devices are on the same Wi-Fi or hotspot.",
+  "errUnreachableAt": "Can't reach {address}. Make sure both devices are on the same Wi-Fi or hotspot.",
+  "@errUnreachableAt": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "errFingerprint": "This device's security code doesn't match. If you didn't reset LanShare on that device, don't connect.",
+  "errVersion": "That device uses a different LanShare version. Update both apps.",
+  "errFileChanged": "The file changed on the sender. Download it again.",
+  "errVerifyFailed": "The file arrived damaged. Try downloading it again.",
+  "errStorage": "Not enough space on this device.",
+  "errInterrupted": "Connection lost.",
+  "errBadResponse": "The sender sent an unexpected reply.",
+  "errSessionEnded": "Enter the PIN again.",
+  "errPinInvalid": "{count, plural, =1{Wrong PIN. 1 try left.} other{Wrong PIN. {count} tries left.}}",
+  "@errPinInvalid": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "errPinWait": "Wrong PIN. Try again in {seconds} s.",
+  "@errPinWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "errPinLockedOnHost": "Too many wrong PINs. Ask the sender to make a new PIN.",
+  "errQrInvalid": "This QR code is no longer valid. Scan the code on the sender again.",
+  "errKicked": "The sender disconnected you.",
+  "errServerBusy": "The sender is busy. Try again in a moment.",
+  "errNotSharing": "The sender stopped sharing. Your progress is saved for 24 hours.",
+  "errFileGone": "The sender removed this file.",
+  "errInternal": "Something went wrong on the sender. Try again."
+}

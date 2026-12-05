@@ -6,6 +6,7 @@ import '../features/hosting/host_cubit.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/settings/settings_cubit.dart';
 import '../features/transfer/transfers_cubit.dart';
+import '../l10n/l10n.dart';
 import 'app_services.dart';
 import 'home_screen.dart';
 
@@ -31,16 +32,25 @@ class LanShareApp extends StatelessWidget {
         BlocProvider(create: (_) => ReceiveCubit(services)),
         BlocProvider(create: (_) => TransfersCubit(services.transfers)),
       ],
-      child: MaterialApp(
-        title: 'LanShare',
-        debugShowCheckedModeBanner: false,
-        theme: theme(Brightness.light),
-        darkTheme: theme(Brightness.dark),
-        home: BlocBuilder<SettingsCubit, Settings>(
-          buildWhen: (a, b) => a.onboarded != b.onboarded,
-          builder: (context, s) => s.onboarded
-              ? HomeScreen(services: services)
-              : const OnboardingScreen(),
+      child: BlocBuilder<SettingsCubit, Settings>(
+        buildWhen: (a, b) => a.language != b.language,
+        builder: (context, settings) => MaterialApp(
+          onGenerateTitle: (context) => context.l10n.appTitle,
+          debugShowCheckedModeBanner: false,
+          theme: theme(Brightness.light),
+          darkTheme: theme(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: switch (settings.language) {
+            final code? => Locale(code),
+            null => null,
+          },
+          home: BlocBuilder<SettingsCubit, Settings>(
+            buildWhen: (a, b) => a.onboarded != b.onboarded,
+            builder: (context, s) => s.onboarded
+                ? HomeScreen(services: services)
+                : const OnboardingScreen(),
+          ),
         ),
       ),
     );

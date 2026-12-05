@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../settings/settings_cubit.dart';
+import '../settings/settings_screen.dart';
 
 /// First run (docs/PLAN.md §6.2): what the app does, device name, and why
 /// it will ask for permissions.
@@ -18,7 +20,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _pages = PageController();
   late final TextEditingController _name;
   int _page = 0;
-  String? _nameError;
+  NameProblem? _nameProblem;
 
   static const _count = 3;
 
@@ -41,7 +43,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final cubit = context.read<SettingsCubit>();
     if (_page == 1) {
       final problem = await cubit.setDeviceName(_name.text);
-      setState(() => _nameError = problem);
+      setState(() => _nameProblem = problem);
       if (problem != null) return;
     }
     if (_page == _count - 1) {
@@ -57,6 +59,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = context.l10n;
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -67,38 +70,30 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 physics: const NeverScrollableScrollPhysics(),
                 onPageChanged: (p) => setState(() => _page = p),
                 children: [
-                  const _Page(
+                  _Page(
                     icon: Icons.swap_horiz,
-                    title: 'Share files nearby',
-                    body:
-                        'Send photos, videos and documents to people on the '
-                        'same Wi-Fi or hotspot. No internet, no account, '
-                        'nothing uploaded.',
+                    title: l.obWelcomeTitle,
+                    body: l.obWelcomeBody,
                   ),
                   _Page(
                     icon: Icons.badge_outlined,
-                    title: 'Name this device',
-                    body: 'Nearby devices will see this name.',
+                    title: l.obNameTitle,
+                    body: l.obNameBody,
                     child: TextField(
                       controller: _name,
                       maxLength: SettingsCubit.maxNameLength,
                       decoration: InputDecoration(
-                        labelText: 'Device name',
+                        labelText: l.deviceName,
                         border: const OutlineInputBorder(),
-                        errorText: _nameError,
+                        errorText: nameProblemText(l, _nameProblem),
                       ),
                       onSubmitted: (_) => _next(),
                     ),
                   ),
                   _Page(
                     icon: Icons.privacy_tip_outlined,
-                    title: 'Permissions',
-                    body: Platform.isIOS
-                        ? 'iOS will ask to find devices on your local network. '
-                              'Tap Allow, or nearby devices won\'t show up.\n\n'
-                              'The camera is used only when you scan a QR code.'
-                        : 'LanShare only talks to devices on your own network.\n\n'
-                              'The camera is used only when you scan a QR code.',
+                    title: l.obPermTitle,
+                    body: Platform.isIOS ? l.obPermIos : l.obPermOther,
                   ),
                 ],
               ),
@@ -107,22 +102,31 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               padding: const EdgeInsets.all(24),
               child: Row(
                 children: [
-                  for (var i = 0; i < _count; i++)
-                    Container(
-                      width: 8,
-                      height: 8,
-                      margin: const EdgeInsets.only(right: 6),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: i == _page
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.outlineVariant,
+                  Semantics(
+                    label: l.obStep(_page + 1, _count),
+                    child: ExcludeSemantics(
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < _count; i++)
+                            Container(
+                              width: 8,
+                              height: 8,
+                              margin: const EdgeInsets.only(right: 6),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: i == _page
+                                    ? theme.colorScheme.primary
+                                    : theme.colorScheme.outlineVariant,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
+                  ),
                   const Spacer(),
                   FilledButton(
                     onPressed: _next,
-                    child: Text(_page == _count - 1 ? 'Get started' : 'Next'),
+                    child: Text(_page == _count - 1 ? l.obStart : l.next),
                   ),
                 ],
               ),

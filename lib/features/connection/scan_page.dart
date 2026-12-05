@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../discovery/qr_payload.dart';
+import '../../l10n/l10n.dart';
 
 /// Full-screen camera that returns the first LanShare QR code it sees.
 class ScanPage extends StatefulWidget {
@@ -21,7 +22,9 @@ class _ScanPageState extends State<ScanPage> {
     formats: const [BarcodeFormat.qrCode],
   );
   bool _done = false;
-  String? _hint;
+
+  /// Shown after a code that isn't ours was seen.
+  bool _wrongCode = false;
 
   @override
   void dispose() {
@@ -39,14 +42,15 @@ class _ScanPageState extends State<ScanPage> {
         Navigator.of(context).pop(raw);
         return;
       }
-      setState(() => _hint = "That isn't a LanShare code.");
+      setState(() => _wrongCode = true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan QR code')),
+      appBar: AppBar(title: Text(l.scanQr)),
       body: Stack(
         children: [
           MobileScanner(
@@ -57,8 +61,8 @@ class _ScanPageState extends State<ScanPage> {
                 padding: const EdgeInsets.all(24),
                 child: Text(
                   error.errorCode == MobileScannerErrorCode.permissionDenied
-                      ? 'LanShare needs the camera to scan. Allow it in Settings, or connect another way.'
-                      : "The camera isn't available. Connect another way.",
+                      ? l.scanNoPermission
+                      : l.scanNoCamera,
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white),
                 ),
@@ -72,7 +76,7 @@ class _ScanPageState extends State<ScanPage> {
               color: Colors.black54,
               padding: const EdgeInsets.all(16),
               child: Text(
-                _hint ?? 'Point at the QR code on the sending device.',
+                _wrongCode ? l.scanNotLanShare : l.scanHint,
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white),
               ),

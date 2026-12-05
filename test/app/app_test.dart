@@ -3,6 +3,7 @@ import 'package:lan_share/app/app.dart';
 import 'package:lan_share/features/connection/receive_cubit.dart';
 import 'package:lan_share/features/discovery/discovered_peer.dart';
 import 'package:lan_share/features/settings/diagnostics_screen.dart';
+import 'package:lan_share/features/settings/settings_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/test_services.dart';
@@ -144,8 +145,8 @@ void main() {
       find.text('Network diagnostics'),
       200,
       scrollable: find
-          .ancestor(
-            of: find.text('Device name'),
+          .descendant(
+            of: find.byType(SettingsScreen),
             matching: find.byType(Scrollable),
           )
           .first,

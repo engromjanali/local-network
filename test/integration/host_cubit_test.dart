@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lan_share/core/errors/app_exception.dart';
 import 'package:lan_share/features/discovery/qr_payload.dart';
 import 'package:lan_share/features/hosting/host_cubit.dart';
 import 'package:lan_share/features/settings/settings_cubit.dart';
@@ -72,6 +73,6 @@ void main() {
     host.removeFile(host.registry.files.single.id);
     await host.start();
     expect(host.state.sharing, isFalse);
-    expect(host.state.message, 'Add at least one file first.');
+    expect(host.state.message?.code, AppException.noFilesToShare);
   });
 }

@@ -2,17 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// Browse-screen categories (docs/PLAN.md §5.2).
 enum FileKind {
-  all('All', Icons.apps),
-  images('Images', Icons.image_outlined),
-  videos('Videos', Icons.movie_outlined),
-  audio('Audio', Icons.audiotrack_outlined),
-  documents('Documents', Icons.description_outlined),
-  apps('Apps', Icons.android),
-  other('Other', Icons.insert_drive_file_outlined);
+  all(Icons.apps),
+  images(Icons.image_outlined),
+  videos(Icons.movie_outlined),
+  audio(Icons.audiotrack_outlined),
+  documents(Icons.description_outlined),
+  apps(Icons.android),
+  other(Icons.insert_drive_file_outlined);
 
-  const FileKind(this.label, this.icon);
+  const FileKind(this.icon);
 
-  final String label;
   final IconData icon;
 
   static const _docs = {

@@ -1,3 +1,4 @@
+import '../../core/errors/app_exception.dart';
 import '../../core/network/connect_outcome.dart';
 
 export '../../core/network/connect_outcome.dart';
@@ -52,15 +53,29 @@ abstract final class Reachability {
     return NetworkVerdict.ok;
   }
 
-  static String message(NetworkVerdict v) => switch (v) {
-    NetworkVerdict.ok => '',
-    NetworkVerdict.isolationLikely =>
-      "This network doesn't let devices talk to each other (common on campus, hotel and public Wi-Fi). "
-          'Turn on a hotspot on one phone and connect the other one to it.',
-    NetworkVerdict.differentNetwork => "That address isn't on your network. Make sure both devices are on the same Wi-Fi or hotspot.",
-    NetworkVerdict.notListening => "The other device isn't sharing right now. Ask them to tap Start sharing.",
-    NetworkVerdict.noLocalNetwork =>
+  /// The verdict as a user-facing error (translated in the UI); null for
+  /// [NetworkVerdict.ok].
+  static AppException? explain(NetworkVerdict v) => switch (v) {
+    NetworkVerdict.ok => null,
+    NetworkVerdict.isolationLikely => const AppException(
+      AppException.isolationSuspected,
+      "This network doesn't let devices talk to each other. "
+      'Turn on a hotspot on one phone and connect the other one to it.',
+    ),
+    NetworkVerdict.differentNetwork => const AppException(
+      AppException.differentNetwork,
+      "That address isn't on your network. "
+      'Make sure both devices are on the same Wi-Fi or hotspot.',
+    ),
+    NetworkVerdict.notListening => const AppException(
+      AppException.peerNotListening,
+      "The other device isn't sharing right now. "
+      'Ask them to tap Start sharing.',
+    ),
+    NetworkVerdict.noLocalNetwork => const AppException(
+      AppException.noLocalNetwork,
       'Connect to Wi-Fi or turn on hotspot first.',
+    ),
   };
 
   /// Subnet broadcast address guess for UDP discovery (same rule as

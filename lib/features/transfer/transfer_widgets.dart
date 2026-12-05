@@ -2,41 +2,59 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_filex/open_filex.dart';
 
 import '../../core/utils/formatters.dart';
+import '../../core/errors/app_exception.dart';
+import '../../l10n/l10n.dart';
 import '../../shared/widgets/file_kind.dart';
 import 'transfer.dart';
+import 'transfer_manager.dart';
+
+/// Translated problem text of a transfer: its error code, falling back to
+/// the stored English message.
+String problemText(AppLocalizations l, Transfer t) {
+  if (t.errorMessage == TransferManager.retryingMessage) {
+    return l.statusRetrying;
+  }
+  final code = t.errorCode;
+  if (code == null) return t.errorMessage ?? l.statusFailed;
+  return l.describe(AppException(code, t.errorMessage ?? l.statusFailed));
+}
 
 /// Plain-words status line for a transfer.
-String statusText(Transfer t) {
+String statusText(AppLocalizations l, Transfer t) {
   final size = Formatters.bytes(t.totalBytes);
+  final done = Formatters.bytes(t.transferredBytes);
   switch (t.status) {
     case TransferStatus.queued:
-      return 'Queued · $size';
+      return l.statusQueued(size);
     case TransferStatus.waiting:
-      return 'Sender is busy. Waiting for a free slot…';
+      return l.statusWaiting;
     case TransferStatus.transferring:
+      final progress = l.statusProgress(
+        done,
+        size,
+        Formatters.speed(t.bytesPerSecond),
+      );
       final left = t.secondsLeft;
-      final eta = left == null ? '' : ' · ${formatDuration(left)} left';
-      return '${Formatters.bytes(t.transferredBytes)} / $size · ${Formatters.speed(t.bytesPerSecond)}$eta';
+      return left == null
+          ? progress
+          : '$progress · ${l.statusTimeLeft(l.duration(left))}';
     case TransferStatus.verifying:
-      return 'Checking the file…';
+      return l.statusVerifying;
     case TransferStatus.interrupted:
-      final done = '${Formatters.bytes(t.transferredBytes)} of $size saved';
-      return '${t.errorMessage ?? 'Interrupted.'} ($done)';
+      return '${problemText(l, t)} (${l.statusSaved(done, size)})';
     case TransferStatus.completed:
-      return '$size · ${t.verified ? 'verified' : 'size checked'} · from ${t.peer.name}';
+      return l.statusCompleted(
+        size,
+        t.verified ? l.verified : l.sizeChecked,
+        t.peer.name,
+      );
     case TransferStatus.cancelled:
-      return 'Cancelled';
+      return l.statusCancelled;
     case TransferStatus.failed:
     case TransferStatus.verifyFailed:
     case TransferStatus.expired:
-      return t.errorMessage ?? 'Download failed.';
+      return problemText(l, t);
   }
-}
-
-String formatDuration(int seconds) {
-  if (seconds < 60) return '${seconds}s';
-  if (seconds < 3600) return '${seconds ~/ 60} min';
-  return '${seconds ~/ 3600} h ${(seconds % 3600) ~/ 60} min';
 }
 
 /// One transfer with its progress and the actions that fit its state.
@@ -66,6 +84,7 @@ class TransferTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = transfer;
     final theme = Theme.of(context);
+    final l = context.l10n;
     final isError =
         t.status == TransferStatus.failed ||
         t.status == TransferStatus.verifyFailed ||
@@ -76,37 +95,37 @@ class TransferTile extends StatelessWidget {
           onCancel != null)
         IconButton(
           icon: const Icon(Icons.close),
-          tooltip: 'Cancel',
+          tooltip: l.cancel,
           onPressed: onCancel,
         ),
       if (t.status == TransferStatus.interrupted && onResume != null)
         IconButton(
           icon: const Icon(Icons.play_arrow),
-          tooltip: 'Resume',
+          tooltip: l.resume,
           onPressed: onResume,
         ),
       if (t.status == TransferStatus.interrupted && onCancel != null)
         IconButton(
           icon: const Icon(Icons.delete_outline),
-          tooltip: 'Discard',
+          tooltip: l.discard,
           onPressed: onCancel,
         ),
       if (isError && onRetry != null)
         IconButton(
           icon: const Icon(Icons.refresh),
-          tooltip: 'Try again',
+          tooltip: l.tryAgain,
           onPressed: onRetry,
         ),
       if (t.status == TransferStatus.completed && t.finalPath != null)
         IconButton(
           icon: const Icon(Icons.open_in_new),
-          tooltip: 'Open',
+          tooltip: l.open,
           onPressed: () => OpenFilex.open(t.finalPath!),
         ),
       if (t.status.isFinal && onRemove != null)
         IconButton(
           icon: const Icon(Icons.close),
-          tooltip: 'Remove from history',
+          tooltip: l.removeFromHistory,
           onPressed: onRemove,
         ),
     ];
@@ -119,7 +138,7 @@ class TransferTile extends StatelessWidget {
           leading: Icon(iconFor(t.mimeType)),
           title: Text(t.fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(
-            statusText(t),
+            statusText(l, t),
             style: isError ? TextStyle(color: theme.colorScheme.error) : null,
           ),
           trailing: actions.isEmpty

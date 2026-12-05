@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:path/path.dart' as p;
 
 import '../../app/app_services.dart';
+import '../../core/errors/app_exception.dart';
 import '../../core/network/interface_selector.dart';
 import '../discovery/advert.dart';
 import '../discovery/qr_payload.dart';
@@ -32,7 +33,9 @@ class HostState {
   final List<LanAddress> addresses;
   final int? port;
   final bool busy;
-  final String? message;
+
+  /// A notice or error for the user (translated in the UI).
+  final AppException? message;
 
   /// PIN receivers enter; null while not sharing.
   final String? pin;
@@ -59,7 +62,7 @@ class HostState {
     List<LanAddress>? addresses,
     int? Function()? port,
     bool? busy,
-    String? Function()? message,
+    AppException? Function()? message,
     String? Function()? pin,
     bool? pinLocked,
     List<ClientSession>? receivers,
@@ -176,6 +179,32 @@ class HostCubit extends Cubit<HostState> {
 
   void clearMessage() => emit(state.copyWith(message: () => null));
 
+  /// Files handed over by another app ("Share → LanShare"). Paths are
+  /// copies the system made for us.
+  Future<void> addPaths(List<String> paths) async {
+    if (paths.isEmpty) return;
+    emit(state.copyWith(busy: true, message: () => null));
+    try {
+      for (final path in paths) {
+        await registry.add(File(path));
+      }
+      if (isClosed) return;
+      emit(state.copyWith(files: registry.files, busy: false));
+    } on Object {
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          busy: false,
+          files: registry.files,
+          message: () => const AppException(
+            AppException.addFilesFailed,
+            "Couldn't add those files. Try again.",
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> pickFiles() async {
     emit(state.copyWith(busy: true, message: () => null));
     try {
@@ -205,7 +234,10 @@ class HostCubit extends Cubit<HostState> {
       emit(
         state.copyWith(
           busy: false,
-          message: () => "Couldn't add those files. Try again.",
+          message: () => const AppException(
+            AppException.addFilesFailed,
+            "Couldn't add those files. Try again.",
+          ),
         ),
       );
     }
@@ -218,7 +250,14 @@ class HostCubit extends Cubit<HostState> {
 
   Future<void> start() async {
     if (registry.isEmpty) {
-      emit(state.copyWith(message: () => 'Add at least one file first.'));
+      emit(
+        state.copyWith(
+          message: () => const AppException(
+            AppException.noFilesToShare,
+            'Add at least one file first.',
+          ),
+        ),
+      );
       return;
     }
     emit(state.copyWith(busy: true, message: () => null));
@@ -227,7 +266,10 @@ class HostCubit extends Cubit<HostState> {
       emit(
         state.copyWith(
           busy: false,
-          message: () => 'Connect to Wi-Fi or turn on hotspot to share.',
+          message: () => const AppException(
+            AppException.noLocalNetwork,
+            'Connect to Wi-Fi or turn on hotspot to share.',
+          ),
         ),
       );
       return;
@@ -245,7 +287,13 @@ class HostCubit extends Cubit<HostState> {
       if (limit != null) {
         _autoStop = Timer(
           limit,
-          () => stop(message: 'Sharing stopped after ${_span(limit)}.'),
+          () => stop(
+            message: AppException(
+              AppException.sharingAutoStopped,
+              'Sharing stopped after ${limit.inMinutes} minutes.',
+              args: {'minutes': limit.inMinutes},
+            ),
+          ),
         );
       }
       _syncSessions();
@@ -254,17 +302,16 @@ class HostCubit extends Cubit<HostState> {
       emit(
         state.copyWith(
           busy: false,
-          message: () => "Couldn't start sharing. Try again.",
+          message: () => const AppException(
+            AppException.startSharingFailed,
+            "Couldn't start sharing. Try again.",
+          ),
         ),
       );
     }
   }
 
-  static String _span(Duration d) => d.inMinutes < 60
-      ? '${d.inMinutes} minutes'
-      : '${d.inHours} ${d.inHours == 1 ? 'hour' : 'hours'}';
-
-  Future<void> stop({String? message}) async {
+  Future<void> stop({AppException? message}) async {
     _autoStop?.cancel();
     _autoStop = null;
     await services.discovery.withdraw();

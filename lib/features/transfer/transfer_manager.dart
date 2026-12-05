@@ -30,6 +30,10 @@ class SessionProblem {
 ///   old ones expire after [partialTtl], orphaned partial files are removed
 ///   and history is capped at [historyLimit].
 class TransferManager {
+  /// Stored as the error message while an automatic retry is pending; the
+  /// UI shows its own translated text for it.
+  static const retryingMessage = 'Connection lost. Retrying…';
+
   TransferManager({
     required this.db,
     required this.downloader,
@@ -438,7 +442,7 @@ class TransferManager {
         final delay = retryDelays[t.attempts];
         next = _interrupted(t, saved, e).copyWith(
           attempts: t.attempts + 1,
-          errorMessage: () => 'Connection lost. Retrying…',
+          errorMessage: () => retryingMessage,
         );
         _retryTimers[id]?.cancel();
         _retryTimers[id] = Timer(delay, () {

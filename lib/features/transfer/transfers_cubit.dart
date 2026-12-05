@@ -15,7 +15,7 @@ class TransfersState {
 
   final List<Transfer> active;
   final List<Transfer> history;
-  final String? message;
+  final AppException? message;
 }
 
 /// Transfers tab: active downloads and history.
@@ -28,7 +28,7 @@ class TransfersCubit extends Cubit<TransfersState> {
   final TransferManager manager;
   late final StreamSubscription<void> _sub;
 
-  void _sync({String? message}) {
+  void _sync({AppException? message}) {
     if (isClosed) return;
     emit(
       TransfersState(
@@ -45,7 +45,7 @@ class TransfersCubit extends Cubit<TransfersState> {
     try {
       await manager.resume(id);
     } on AppException catch (e) {
-      _sync(message: e.message);
+      _sync(message: e);
     }
   }
 

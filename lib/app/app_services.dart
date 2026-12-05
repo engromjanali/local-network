@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/network/network_monitor.dart';
+import '../core/platform/share_intake.dart';
 import '../core/security/device_identity.dart';
 import '../core/security/identity_store.dart';
 import '../core/storage/app_database.dart';
@@ -31,6 +32,7 @@ class AppServices {
     required this.transfers,
     required this.network,
     required this.discovery,
+    this.shareIntake = const NoShareIntake(),
   });
 
   final DeviceIdentity identity;
@@ -58,6 +60,9 @@ class AppServices {
 
   /// Nearby devices (mDNS + UDP) and our own advert while sharing.
   final DiscoveryService discovery;
+
+  /// Files shared into the app from other apps.
+  final ShareIntake shareIntake;
 
   /// Connects to a peer, trying all its addresses at once.
   PeerConnector get connector =>
@@ -108,6 +113,9 @@ class AppServices {
       transfers: transfers,
       network: network,
       discovery: discovery,
+      shareIntake: Platform.isAndroid
+          ? PluginShareIntake()
+          : const NoShareIntake(),
     );
   }
 

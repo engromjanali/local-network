@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'receive_cubit.dart';
+import '../../l10n/l10n.dart';
 
 /// "Enter address" (docs/PLAN.md §10.4): for networks where discovery
 /// doesn't work. Returns once a connection attempt has been made.
@@ -24,7 +25,7 @@ class ManualConnectSheet extends StatefulWidget {
 
 class _ManualConnectSheetState extends State<ManualConnectSheet> {
   final _controller = TextEditingController();
-  String? _error;
+  bool _invalid = false;
 
   @override
   void dispose() {
@@ -34,7 +35,7 @@ class _ManualConnectSheetState extends State<ManualConnectSheet> {
 
   void _connect() {
     if (ReceiveCubit.parseAddress(_controller.text) == null) {
-      setState(() => _error = 'Enter an address like 192.168.1.10:47213.');
+      setState(() => _invalid = true);
       return;
     }
     final cubit = context.read<ReceiveCubit>();
@@ -44,6 +45,7 @@ class _ManualConnectSheetState extends State<ManualConnectSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         24,
@@ -56,7 +58,7 @@ class _ManualConnectSheetState extends State<ManualConnectSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Enter the address shown on the sender',
+            l.enterAddressTitle,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 16),
@@ -65,10 +67,10 @@ class _ManualConnectSheetState extends State<ManualConnectSheet> {
             autofocus: true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
-              labelText: 'Address',
-              hintText: '192.168.1.10:47213',
+              labelText: l.address,
+              hintText: l.addressHint,
               border: const OutlineInputBorder(),
-              errorText: _error,
+              errorText: _invalid ? l.errInvalidAddress : null,
             ),
             onSubmitted: (_) => _connect(),
           ),
@@ -76,7 +78,7 @@ class _ManualConnectSheetState extends State<ManualConnectSheet> {
           FilledButton.icon(
             onPressed: _connect,
             icon: const Icon(Icons.link),
-            label: const Text('Connect'),
+            label: Text(l.connect),
           ),
         ],
       ),

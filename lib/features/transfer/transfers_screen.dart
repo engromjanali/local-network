@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import 'transfer.dart';
 import 'transfer_detail_screen.dart';
 import 'transfer_widgets.dart';
@@ -8,13 +9,15 @@ import 'transfers_cubit.dart';
 
 /// History filters (docs/PLAN.md §18.2).
 enum HistoryFilter {
-  all('All'),
-  completed('Completed'),
-  failed('Failed');
+  all,
+  completed,
+  failed;
 
-  const HistoryFilter(this.label);
-
-  final String label;
+  String label(AppLocalizations l) => switch (this) {
+    all => l.filterAll,
+    completed => l.filterCompleted,
+    failed => l.filterFailed,
+  };
 
   bool matches(Transfer t) => switch (this) {
     all => true,
@@ -41,21 +44,20 @@ class _TransfersScreenState extends State<TransfersScreen> {
   );
 
   Future<void> _confirmClear(TransfersCubit cubit) async {
+    final l = context.l10n;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Clear history?'),
-        content: const Text(
-          'This removes the list only. Downloaded files stay on your device.',
-        ),
+        title: Text(l.clearHistoryQ),
+        content: Text(l.clearHistoryBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(l.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Clear'),
+            child: Text(l.clear),
           ),
         ],
       ),
@@ -67,12 +69,13 @@ class _TransfersScreenState extends State<TransfersScreen> {
   Widget build(BuildContext context) {
     return BlocConsumer<TransfersCubit, TransfersState>(
       listenWhen: (_, s) => s.message != null,
-      listener: (context, s) =>
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(s.message!))),
+      listener: (context, s) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.describe(s.message!))),
+      ),
       builder: (context, state) {
         final cubit = context.read<TransfersCubit>();
         final theme = Theme.of(context);
+        final l = context.l10n;
         if (state.active.isEmpty && state.history.isEmpty) {
           return const _Empty();
         }
@@ -81,7 +84,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
           padding: const EdgeInsets.only(bottom: 24),
           children: [
             if (state.active.isNotEmpty) ...[
-              _Header('Active (${state.active.length})'),
+              _Header(l.activeCount(state.active.length)),
               for (final t in state.active)
                 TransferTile(
                   transfer: t,
@@ -96,11 +99,11 @@ class _TransfersScreenState extends State<TransfersScreen> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text('History', style: theme.textTheme.titleSmall),
+                      child: Text(l.history, style: theme.textTheme.titleSmall),
                     ),
                     TextButton(
                       onPressed: () => _confirmClear(cubit),
-                      child: const Text('Clear'),
+                      child: Text(l.clear),
                     ),
                   ],
                 ),
@@ -112,7 +115,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                   children: [
                     for (final f in HistoryFilter.values)
                       ChoiceChip(
-                        label: Text(f.label),
+                        label: Text(f.label(l)),
                         selected: _filter == f,
                         onSelected: (_) => setState(() => _filter = f),
                       ),
@@ -120,9 +123,9 @@ class _TransfersScreenState extends State<TransfersScreen> {
                 ),
               ),
               if (history.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text('Nothing here.', textAlign: TextAlign.center),
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(l.nothingHere, textAlign: TextAlign.center),
                 ),
               for (final t in history)
                 TransferTile(
@@ -156,8 +159,10 @@ class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = context.l10n;
+    // Scrolls so large text never overflows.
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -168,12 +173,9 @@ class _Empty extends StatelessWidget {
               color: theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(height: 12),
-            Text('No transfers yet.', style: theme.textTheme.titleMedium),
+            Text(l.noTransfers, style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
-            const Text(
-              'Files you download from nearby devices show up here.',
-              textAlign: TextAlign.center,
-            ),
+            Text(l.noTransfersHint, textAlign: TextAlign.center),
           ],
         ),
       ),

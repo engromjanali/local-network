@@ -23,6 +23,7 @@ class TestServices {
     this.advertiser,
     this.store,
     this.tmp,
+    this.shareIntake,
   );
 
   final AppServices services;
@@ -30,6 +31,7 @@ class TestServices {
   final FakeAdvertiser advertiser;
   final MemorySettingsStore store;
   final Directory tmp;
+  final FakeShareIntake shareIntake;
 
   static TestServices create({
     List<LanAddress> addresses = const [
@@ -46,6 +48,7 @@ class TestServices {
     final browser = FakeBrowser();
     final advertiser = FakeAdvertiser();
     final store = MemorySettingsStore();
+    final shareIntake = FakeShareIntake();
     if (onboarded) store.values['onboarded'] = '1';
     final services = AppServices(
       identity: identity,
@@ -68,7 +71,15 @@ class TestServices {
         browser: browser,
         advertiser: advertiser,
       ),
+      shareIntake: shareIntake,
     );
-    return TestServices._(services, browser, advertiser, store, tmp);
+    return TestServices._(
+      services,
+      browser,
+      advertiser,
+      store,
+      tmp,
+      shareIntake,
+    );
   }
 }

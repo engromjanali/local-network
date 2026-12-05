@@ -17,16 +17,25 @@ abstract final class ErrorCodes {
   static const internal = 'INTERNAL';
 }
 
-/// `{"error": {"code": "...", "message": "..."}}`
+/// `{"error": {"code": "...", "message": "..."}}`. [message] is English;
+/// clients translate known codes and fall back to it.
 class ErrorBody {
-  const ErrorBody(this.code, this.message, {this.retryAfter});
+  const ErrorBody(this.code, this.message, {this.retryAfter, this.triesLeft});
 
   final String code;
   final String message;
   final int? retryAfter;
 
+  /// `PIN_INVALID`: wrong PINs left before the lockout (optional, v1.0+).
+  final int? triesLeft;
+
   Map<String, Object?> toJson() => {
-    'error': {'code': code, 'message': message, 'retryAfter': retryAfter},
+    'error': {
+      'code': code,
+      'message': message,
+      'retryAfter': retryAfter,
+      if (triesLeft != null) 'triesLeft': triesLeft,
+    },
   };
 
   static ErrorBody? tryParse(Object? json) {
@@ -40,6 +49,7 @@ class ErrorBody {
       code,
       message,
       retryAfter: (error['retryAfter'] as num?)?.toInt(),
+      triesLeft: (error['triesLeft'] as num?)?.toInt(),
     );
   }
 }

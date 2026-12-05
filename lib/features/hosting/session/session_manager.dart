@@ -33,12 +33,19 @@ class ClientSession {
 
 /// Why a request was refused. [code] and [message] go to the client as-is.
 class SessionError implements Exception {
-  const SessionError(this.status, this.code, this.message, {this.retryAfter});
+  const SessionError(
+    this.status,
+    this.code,
+    this.message, {
+    this.retryAfter,
+    this.triesLeft,
+  });
 
   final int status;
   final String code;
   final String message;
   final int? retryAfter;
+  final int? triesLeft;
 
   @override
   String toString() => 'SessionError($code)';
@@ -184,6 +191,7 @@ class SessionManager {
                 ? 'Wrong PIN. $left ${left == 1 ? 'try' : 'tries'} left.'
                 : 'Wrong PIN. Try again in ${lockout.inSeconds} s.',
             retryAfter: left > 0 ? null : lockout.inSeconds,
+            triesLeft: left > 0 ? left : null,
           );
         }
       case 'qr':

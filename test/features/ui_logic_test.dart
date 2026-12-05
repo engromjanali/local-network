@@ -59,28 +59,35 @@ void main() {
       await a.setConflictPolicy(ConflictPolicy.overwrite);
       await a.setAutoStop(AutoStop.never);
 
+      await a.setLanguage('bn');
+
       final b = SettingsCubit(store, defaultName: 'Pixel 8');
       expect(b.state.deviceName, 'Lab tablet');
       expect(b.state.onboarded, isTrue);
       expect(b.state.visible, isFalse);
       expect(b.state.conflictPolicy, ConflictPolicy.overwrite);
       expect(b.state.autoStop, AutoStop.never);
+      expect(b.state.language, 'bn');
+      await b.setLanguage(null);
+      expect(SettingsCubit(store, defaultName: 'X').state.language, isNull);
     });
 
     test('rejects empty and long names', () async {
       final c = SettingsCubit(MemorySettingsStore(), defaultName: 'X');
-      expect(await c.setDeviceName('   '), isNotNull);
-      expect(await c.setDeviceName('a' * 41), isNotNull);
+      expect(await c.setDeviceName('   '), NameProblem.empty);
+      expect(await c.setDeviceName('a' * 41), NameProblem.tooLong);
       expect(c.state.deviceName, 'X');
     });
 
     test('ignores unknown stored values', () {
       final store = MemorySettingsStore()
         ..values['conflict_policy'] = 'bogus'
-        ..values['auto_stop'] = 'bogus';
+        ..values['auto_stop'] = 'bogus'
+        ..values['language'] = 'xx';
       final c = SettingsCubit(store, defaultName: 'X');
       expect(c.state.conflictPolicy, ConflictPolicy.rename);
       expect(c.state.autoStop, AutoStop.hour1);
+      expect(c.state.language, isNull);
     });
   });
 }

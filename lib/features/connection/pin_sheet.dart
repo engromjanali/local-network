@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/security/fingerprint.dart';
 import 'receive_cubit.dart';
+import '../../l10n/l10n.dart';
 
 /// Asks for the sender's PIN (docs/PLAN.md §18.2). Closes itself when the
 /// PIN is accepted (returns true) or the connection goes away.
@@ -82,6 +83,7 @@ class _PinSheetState extends State<PinSheet> {
       builder: (context, state) {
         final peer = state.peer;
         final theme = Theme.of(context);
+        final l = context.l10n;
         final lock = _lockSeconds(state);
         final locked = lock > 0;
         return Padding(
@@ -95,23 +97,21 @@ class _PinSheetState extends State<PinSheet> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                peer == null
-                    ? 'Enter PIN'
-                    : 'Enter the PIN shown on ${peer.name}',
+                peer == null ? l.enterPin : l.enterPinOf(peer.name),
                 style: theme.textTheme.titleMedium,
                 textAlign: TextAlign.center,
               ),
               if (peer != null) ...[
                 const SizedBox(height: 4),
                 Text(
-                  'Security code ${Fingerprint.shortCode(peer.fingerprint)}: '
-                  'check it matches the sender.',
+                  l.checkSecurityCode(Fingerprint.shortCode(peer.fingerprint)),
                   style: theme.textTheme.bodySmall,
                   textAlign: TextAlign.center,
                 ),
               ],
               const SizedBox(height: 16),
               _PinBoxes(
+                label: l.pinBoxesLabel,
                 controller: _controller,
                 focus: _focus,
                 enabled: !locked && !state.connecting,
@@ -123,13 +123,13 @@ class _PinSheetState extends State<PinSheet> {
               const SizedBox(height: 12),
               if (locked)
                 Text(
-                  'Too many tries. Try again in $lock s.',
+                  l.pinLockedFor(lock),
                   style: TextStyle(color: theme.colorScheme.error),
                   textAlign: TextAlign.center,
                 )
               else if (state.error != null)
                 Text(
-                  state.error!,
+                  l.describe(state.error!),
                   style: TextStyle(color: theme.colorScheme.error),
                   textAlign: TextAlign.center,
                 ),
@@ -147,7 +147,7 @@ class _PinSheetState extends State<PinSheet> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.lock_open),
-                  label: Text(state.connecting ? 'Checking…' : 'Unlock'),
+                  label: Text(state.connecting ? l.checking : l.unlock),
                 ),
               ),
             ],
@@ -166,8 +166,11 @@ class _PinBoxes extends StatelessWidget {
     required this.focus,
     required this.enabled,
     required this.onChanged,
+    required this.label,
   });
 
+  /// Read by screen readers.
+  final String label;
   final TextEditingController controller;
   final FocusNode focus;
   final bool enabled;
@@ -180,36 +183,41 @@ class _PinBoxes extends StatelessWidget {
     return Stack(
       alignment: Alignment.center,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < 6; i++) ...[
-              if (i == 3) const SizedBox(width: 12),
-              Container(
-                width: 44,
-                height: 56,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    width: i == text.length && enabled ? 2 : 1,
-                    color: i == text.length && enabled
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.outline,
+        ExcludeSemantics(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < 6; i++) ...[
+                if (i == 3) const SizedBox(width: 12),
+                Container(
+                  width: 44,
+                  height: 56,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      width: i == text.length && enabled ? 2 : 1,
+                      color: i == text.length && enabled
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.outline,
+                    ),
+                  ),
+                  child: Text(
+                    i < text.length ? text[i] : '',
+                    style: theme.textTheme.headlineSmall,
                   ),
                 ),
-                child: Text(
-                  i < text.length ? text[i] : '',
-                  style: theme.textTheme.headlineSmall,
-                ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
         Positioned.fill(
+          // Invisible but still in the semantics tree, so screen readers
+          // announce one PIN field instead of six boxes.
           child: Opacity(
             opacity: 0,
+            alwaysIncludeSemantics: true,
             child: TextField(
               key: const Key('pin-field'),
               controller: controller,
@@ -224,9 +232,10 @@ class _PinBoxes extends StatelessWidget {
               ],
               showCursor: false,
               enableInteractiveSelection: false,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 border: InputBorder.none,
                 counterText: '',
+                labelText: label,
               ),
               onChanged: onChanged,
             ),

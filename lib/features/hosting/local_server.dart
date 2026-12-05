@@ -406,6 +406,7 @@ class LocalServer {
     e.code,
     e.message,
     retryAfter: e.retryAfter,
+    triesLeft: e.triesLeft,
     headers: e.retryAfter != null
         ? {HttpHeaders.retryAfterHeader: '${e.retryAfter}'}
         : null,
@@ -430,9 +431,15 @@ class LocalServer {
     String message, {
     Map<String, String>? headers,
     int? retryAfter,
+    int? triesLeft,
   }) => _json(
     status,
-    ErrorBody(code, message, retryAfter: retryAfter).toJson(),
+    ErrorBody(
+      code,
+      message,
+      retryAfter: retryAfter,
+      triesLeft: triesLeft,
+    ).toJson(),
     headers: headers,
   );
 }

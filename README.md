@@ -5,7 +5,7 @@ No cloud, no account, no internet needed.
 
 Full plan: [docs/PLAN.md](docs/PLAN.md).
 
-## Status: Phase 5, part 1 (app UI)
+## Status: Phase 5 done (app UI, languages, accessibility)
 
 Done:
 - Device identity: random device ID + self-signed EC P-256 TLS certificate, stored on first run.
@@ -85,9 +85,22 @@ Phase 5, part 1 (the real app replaces the test screen):
   same-name files, network diagnostics (interfaces and why each is used or
   not, discovery status, connection test with timing and advice), about.
 
-Next: Phase 5 part 2 (strings in ARB files, "Share → LanShare" from other
-apps, accessibility pass), then Phase 6 (background service, platform
-hardening). See docs/PLAN.md §25.
+Phase 5, part 2:
+- All UI text is in `lib/l10n/app_en.arb` and `app_bn.arb` (gen-l10n).
+  Settings → Language picks System, English or বাংলা. The Bangla strings
+  were machine-drafted and need review by a native speaker.
+- Errors carry a code; the UI translates them (`l10n.describe`), and unknown
+  codes from newer peers fall back to the English message. A wrong PIN now
+  says how many tries are left.
+- Android: "Share → LanShare" from any app adds the files to the Share tab.
+  The iOS share extension needs Xcode and is planned for Phase 6.
+- Accessibility: tooltips on every icon button, one labelled PIN field for
+  screen readers, spoken PIN digits, section headers, download progress
+  announced at 25% steps and on completion, tested at 2× text in light and
+  dark themes.
+
+Next: Phase 6 (background service, MediaStore, iOS share extension,
+platform hardening). See docs/PLAN.md §25.
 Android content-URI streaming (no copy of picked files) still needs a device
 test: picked files without a path are copied to the cache for now.
 

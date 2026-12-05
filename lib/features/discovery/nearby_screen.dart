@@ -12,6 +12,7 @@ import '../connection/pin_sheet.dart';
 import '../connection/receive_cubit.dart';
 import '../connection/scan_page.dart';
 import 'discovered_peer.dart';
+import '../../l10n/l10n.dart';
 
 /// Nearby tab (docs/PLAN.md §6.4): devices found on the network, QR scan,
 /// address entry, and help when nothing shows up. Drives the connect flow:
@@ -82,6 +83,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
     final services = widget.services;
     final registry = services.discovery.registry;
     final theme = Theme.of(context);
+    final l = context.l10n;
     return BlocConsumer<ReceiveCubit, ReceiveState>(
       listenWhen: (a, b) => a.peer == null && b.peer != null,
       listener: (context, s) => _onConnected(s),
@@ -111,14 +113,14 @@ class _NearbyScreenState extends State<NearbyScreen> {
                       color: theme.colorScheme.onErrorContainer,
                     ),
                     title: Text(
-                      state.error!,
+                      l.describe(state.error!),
                       style: TextStyle(
                         color: theme.colorScheme.onErrorContainer,
                       ),
                     ),
                     trailing: IconButton(
                       icon: const Icon(Icons.close),
-                      tooltip: 'Dismiss',
+                      tooltip: l.dismiss,
                       onPressed: cubit.clearError,
                     ),
                   ),
@@ -129,12 +131,12 @@ class _NearbyScreenState extends State<NearbyScreen> {
                   color: theme.colorScheme.primaryContainer,
                   child: ListTile(
                     leading: const Icon(Icons.link),
-                    title: Text('Connected to ${state.peer!.name}'),
-                    subtitle: Text('${state.files.length} files shared'),
+                    title: Text(l.connectedTo(state.peer!.name)),
+                    subtitle: Text(l.filesShared(state.files.length)),
                     onTap: _openFiles,
                     trailing: IconButton(
                       icon: const Icon(Icons.link_off),
-                      tooltip: 'Disconnect',
+                      tooltip: l.disconnect,
                       onPressed: cubit.disconnect,
                     ),
                   ),
@@ -144,13 +146,13 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Nearby devices',
+                      l.nearbyTitle,
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.refresh),
-                    tooltip: 'Look again',
+                    tooltip: l.lookAgain,
                     onPressed: _refresh,
                   ),
                 ],
@@ -164,12 +166,12 @@ class _NearbyScreenState extends State<NearbyScreen> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const ListTile(
-                          leading: SizedBox.square(
+                        ListTile(
+                          leading: const SizedBox.square(
                             dimension: 24,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           ),
-                          title: Text('Looking for devices that are sharing…'),
+                          title: Text(l.looking),
                         ),
                         if (_showHelp) _HelpCard(canScan: NearbyScreen.canScan),
                       ],
@@ -199,14 +201,14 @@ class _NearbyScreenState extends State<NearbyScreen> {
                     FilledButton.tonalIcon(
                       onPressed: state.connecting ? null : _scan,
                       icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('Scan QR code'),
+                      label: Text(l.scanQr),
                     ),
                   OutlinedButton.icon(
                     onPressed: state.connecting
                         ? null
                         : () => ManualConnectSheet.show(context),
                     icon: const Icon(Icons.dialpad),
-                    label: const Text('Enter address'),
+                    label: Text(l.enterAddress),
                   ),
                 ],
               ),
@@ -238,13 +240,16 @@ class _PeerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = context.l10n;
     return Card(
       child: ListTile(
         enabled: enabled,
         leading: CircleAvatar(child: Icon(osIcon(peer.os))),
         title: Text(peer.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
-          peer.sharing ? 'Sharing · ${peer.addresses.first}' : 'Not sharing',
+          peer.sharing
+              ? l.peerSharingAt(peer.addresses.first)
+              : l.peerNotSharing,
         ),
         trailing: peer.sharing
             ? Icon(Icons.chevron_right, color: theme.colorScheme.primary)
@@ -264,23 +269,20 @@ class _HelpCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = context.l10n;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text("Can't find it?", style: theme.textTheme.titleSmall),
+            Text(l.helpTitle, style: theme.textTheme.titleSmall),
             const SizedBox(height: 4),
-            const Text('• Make sure the other device tapped Start sharing.'),
-            const Text('• Both devices must be on the same Wi-Fi or hotspot.'),
-            if (canScan)
-              const Text('• Scan the QR code on the sender instead.'),
-            const Text("• Or enter the address shown on the sender's screen."),
-            const Text(
-              '• Campus, hotel and public Wi-Fi often block devices from '
-              'seeing each other: use a phone hotspot instead.',
-            ),
+            Text(l.helpSharing),
+            Text(l.helpSameNetwork),
+            if (canScan) Text(l.helpScan),
+            Text(l.helpAddress),
+            Text(l.helpIsolation),
           ],
         ),
       ),

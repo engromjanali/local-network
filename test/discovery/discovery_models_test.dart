@@ -230,9 +230,12 @@ void main() {
         ),
         NetworkVerdict.noLocalNetwork,
       );
-      for (final verdict in NetworkVerdict.values.skip(1)) {
-        expect(Reachability.message(verdict), isNotEmpty);
-      }
+      expect(Reachability.explain(NetworkVerdict.ok), isNull);
+      final codes = {
+        for (final v in NetworkVerdict.values.skip(1))
+          Reachability.explain(v)!.code,
+      };
+      expect(codes, hasLength(NetworkVerdict.values.length - 1));
     });
 
     test('broadcastFor', () {

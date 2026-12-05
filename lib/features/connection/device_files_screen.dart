@@ -10,15 +10,18 @@ import '../transfer/transfer_widgets.dart';
 import '../transfer/transfers_cubit.dart';
 import 'pin_sheet.dart';
 import 'receive_cubit.dart';
+import '../../l10n/l10n.dart';
 
 enum FileSort {
-  name('Name'),
-  size('Size'),
-  type('Type');
+  name,
+  size,
+  type;
 
-  const FileSort(this.label);
-
-  final String label;
+  String label(AppLocalizations l) => switch (this) {
+    name => l.sortByName,
+    size => l.sortBySize,
+    type => l.sortByType,
+  };
 }
 
 /// Files of the connected device: categories, sort, multi-select, download
@@ -68,12 +71,13 @@ class _DeviceFilesScreenState extends State<DeviceFilesScreen> {
     await cubit.download(files);
     if (!mounted) return;
     setState(_selected.clear);
+    final l = context.l10n;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           files.length == 1
-              ? 'Downloading ${files.single.name}'
-              : 'Downloading ${files.length} files',
+              ? l.downloadingOne(files.single.name)
+              : l.downloadingMany(files.length),
         ),
       ),
     );
@@ -106,27 +110,25 @@ class _DeviceFilesScreenState extends State<DeviceFilesScreen> {
             if (_selected.contains(f.id)) f,
         ];
         final chosenBytes = chosen.fold(0, (sum, f) => sum + f.size);
+        final l = context.l10n;
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(peer?.name ?? 'Files'),
+            title: Text(peer?.name ?? l.files),
             actions: [
               PopupMenuButton<FileSort>(
                 icon: const Icon(Icons.sort),
-                tooltip: 'Sort',
+                tooltip: l.sortBy,
                 initialValue: _sort,
                 onSelected: (s) => setState(() => _sort = s),
                 itemBuilder: (_) => [
                   for (final s in FileSort.values)
-                    PopupMenuItem(
-                      value: s,
-                      child: Text('By ${s.label.toLowerCase()}'),
-                    ),
+                    PopupMenuItem(value: s, child: Text(s.label(l))),
                 ],
               ),
               IconButton(
                 icon: const Icon(Icons.link_off),
-                tooltip: 'Disconnect',
+                tooltip: l.disconnect,
                 onPressed: cubit.disconnect,
               ),
             ],
@@ -139,14 +141,14 @@ class _DeviceFilesScreenState extends State<DeviceFilesScreen> {
                 if (peer != null)
                   ListTile(
                     leading: const Icon(Icons.verified_user_outlined),
-                    title: Text('Connected to ${peer.name}'),
+                    title: Text(l.connectedTo(peer.name)),
                     subtitle: Text(
-                      'Security code ${Fingerprint.shortCode(peer.fingerprint)}',
+                      l.securityCode(Fingerprint.shortCode(peer.fingerprint)),
                     ),
                   ),
                 if (state.error != null)
                   _Problem(
-                    message: state.error!,
+                    message: l.describe(state.error!),
                     needsPin: state.needsPin,
                     onPin: () => PinSheet.show(context),
                   ),
@@ -161,7 +163,7 @@ class _DeviceFilesScreenState extends State<DeviceFilesScreen> {
                             padding: const EdgeInsets.only(right: 8),
                             child: ChoiceChip(
                               avatar: Icon(k.icon, size: 18),
-                              label: Text(k.label),
+                              label: Text(l.kind(k)),
                               selected: _kind == k,
                               onSelected: (_) => setState(() => _kind = k),
                             ),
@@ -170,20 +172,16 @@ class _DeviceFilesScreenState extends State<DeviceFilesScreen> {
                     ),
                   ),
                 if (state.connected && state.files.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Text(
-                      "This device isn't sharing anything right now. "
-                      'Pull down to refresh.',
-                      textAlign: TextAlign.center,
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Text(l.nothingShared, textAlign: TextAlign.center),
                   ),
                 if (selectable.isNotEmpty)
                   CheckboxListTile(
                     title: Text(
                       _selected.containsAll(selectable.map((f) => f.id))
-                          ? 'Unselect all'
-                          : 'Select all (${selectable.length})',
+                          ? l.unselectAll
+                          : l.selectAll(selectable.length),
                     ),
                     value: _selected.containsAll(selectable.map((f) => f.id)),
                     onChanged: (on) => setState(() {
@@ -220,7 +218,10 @@ class _DeviceFilesScreenState extends State<DeviceFilesScreen> {
                       onPressed: () => _download(cubit, chosen),
                       icon: const Icon(Icons.download),
                       label: Text(
-                        'Download (${chosen.length}) · ${Formatters.bytes(chosenBytes)}',
+                        l.downloadSelected(
+                          chosen.length,
+                          Formatters.bytes(chosenBytes),
+                        ),
                         style: theme.textTheme.labelLarge?.copyWith(
                           color: theme.colorScheme.onPrimary,
                         ),
@@ -261,7 +262,7 @@ class _Problem extends StatelessWidget {
           style: TextStyle(color: theme.colorScheme.onErrorContainer),
         ),
         trailing: needsPin
-            ? TextButton(onPressed: onPin, child: const Text('Enter PIN'))
+            ? TextButton(onPressed: onPin, child: Text(context.l10n.enterPin))
             : null,
       ),
     );

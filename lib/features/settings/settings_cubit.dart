@@ -5,15 +5,17 @@ import 'settings_store.dart';
 
 /// When sharing stops by itself (docs/PLAN.md §20).
 enum AutoStop {
-  never(null, 'Never'),
-  min15(Duration(minutes: 15), 'After 15 minutes'),
-  hour1(Duration(hours: 1), 'After 1 hour');
+  never(null),
+  min15(Duration(minutes: 15)),
+  hour1(Duration(hours: 1));
 
-  const AutoStop(this.duration, this.label);
+  const AutoStop(this.duration);
 
   final Duration? duration;
-  final String label;
 }
+
+/// Why a device name was refused.
+enum NameProblem { empty, tooLong }
 
 class Settings {
   const Settings({
@@ -22,6 +24,7 @@ class Settings {
     this.visible = true,
     this.conflictPolicy = ConflictPolicy.rename,
     this.autoStop = AutoStop.hour1,
+    this.language,
   });
 
   /// Name other devices see.
@@ -33,18 +36,23 @@ class Settings {
   final ConflictPolicy conflictPolicy;
   final AutoStop autoStop;
 
+  /// App language code ('en', 'bn'); null follows the system.
+  final String? language;
+
   Settings copyWith({
     String? deviceName,
     bool? onboarded,
     bool? visible,
     ConflictPolicy? conflictPolicy,
     AutoStop? autoStop,
+    String? Function()? language,
   }) => Settings(
     deviceName: deviceName ?? this.deviceName,
     onboarded: onboarded ?? this.onboarded,
     visible: visible ?? this.visible,
     conflictPolicy: conflictPolicy ?? this.conflictPolicy,
     autoStop: autoStop ?? this.autoStop,
+    language: language != null ? language() : this.language,
   );
 }
 
@@ -62,6 +70,10 @@ class SettingsCubit extends Cubit<Settings> {
   static const _kVisible = 'visible';
   static const _kConflict = 'conflict_policy';
   static const _kAutoStop = 'auto_stop';
+  static const _kLanguage = 'language';
+
+  /// Languages the app has strings for.
+  static const languages = ['en', 'bn'];
 
   static Settings _load(SettingsStore s, String defaultName) {
     T byName<T extends Enum>(List<T> values, String key, T fallback) =>
@@ -77,16 +89,17 @@ class SettingsCubit extends Cubit<Settings> {
         ConflictPolicy.rename,
       ),
       autoStop: byName(AutoStop.values, _kAutoStop, AutoStop.hour1),
+      language: languages.contains(s.getString(_kLanguage))
+          ? s.getString(_kLanguage)
+          : null,
     );
   }
 
-  /// Trims and limits the name; empty names are refused.
-  Future<String?> setDeviceName(String name) async {
+  /// Trims and limits the name; returns why it was refused, or null.
+  Future<NameProblem?> setDeviceName(String name) async {
     final clean = name.trim();
-    if (clean.isEmpty) return 'Enter a name.';
-    if (clean.length > maxNameLength) {
-      return 'Use at most $maxNameLength characters.';
-    }
+    if (clean.isEmpty) return NameProblem.empty;
+    if (clean.length > maxNameLength) return NameProblem.tooLong;
     emit(state.copyWith(deviceName: clean));
     await _store.setString(_kName, clean);
     return null;
@@ -105,6 +118,13 @@ class SettingsCubit extends Cubit<Settings> {
   Future<void> setConflictPolicy(ConflictPolicy policy) async {
     emit(state.copyWith(conflictPolicy: policy));
     await _store.setString(_kConflict, policy.name);
+  }
+
+  /// null: follow the system language.
+  Future<void> setLanguage(String? code) async {
+    final value = languages.contains(code) ? code : null;
+    emit(state.copyWith(language: () => value));
+    await _store.setString(_kLanguage, value ?? '');
   }
 
   Future<void> setAutoStop(AutoStop autoStop) async {

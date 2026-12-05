@@ -6,6 +6,8 @@ import '../../app/app_services.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/network/interface_selector.dart';
 import '../../core/security/fingerprint.dart';
+import '../../l10n/l10n.dart';
+import '../../shared/widgets/network_chip.dart';
 import '../connection/receive_cubit.dart';
 import '../discovery/reachability.dart';
 
@@ -51,10 +53,11 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   }
 
   Future<void> _test() async {
+    final l = context.l10n;
     final address = ReceiveCubit.parseAddress(_target.text);
     if (address == null) {
       setState(() {
-        _result = 'Enter an address like 192.168.1.10:47213.';
+        _result = l.errInvalidAddress;
         _resultOk = false;
       });
       return;
@@ -72,27 +75,30 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
       );
       conn.client.close();
       _resultOk = true;
-      _result =
-          'OK in ${watch.elapsedMilliseconds} ms: ${conn.info.name}, '
-          'security code ${Fingerprint.shortCode(conn.info.fingerprint)}, '
-          '${conn.info.sharing ? 'sharing' : 'not sharing'}.';
+      _result = l.diagOk(
+        watch.elapsedMilliseconds,
+        conn.info.name,
+        Fingerprint.shortCode(conn.info.fingerprint),
+        conn.info.sharing ? l.diagSharing : l.diagNotSharing,
+      );
     } on AppException catch (e) {
       _resultOk = false;
       final outcome = e.outcome;
-      final verdict = outcome == null
-          ? NetworkVerdict.ok
-          : Reachability.verdict(
-              ownAddresses: [
-                for (final a in services.network.current.addresses) a.address,
-              ],
-              target: address.$1,
-              outcome: outcome,
+      final advice = outcome == null
+          ? null
+          : Reachability.explain(
+              Reachability.verdict(
+                ownAddresses: [
+                  for (final a in services.network.current.addresses) a.address,
+                ],
+                target: address.$1,
+                outcome: outcome,
+              ),
             );
       _result = [
-        'Failed after ${watch.elapsedMilliseconds} ms'
-            '${outcome == null ? '' : ' (${outcome.name})'}.',
-        e.message,
-        if (verdict != NetworkVerdict.ok) Reachability.message(verdict),
+        l.diagFailed(watch.elapsedMilliseconds, outcome?.name ?? e.code),
+        l.describe(e),
+        if (advice != null) l.describe(advice),
       ].join('\n');
     }
     if (mounted) setState(() => _testing = false);
@@ -108,63 +114,64 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
       child: Text(text, style: theme.textTheme.titleSmall),
     );
-    String yesNo(bool v) => v ? 'Yes' : 'No';
+    final l = context.l10n;
+    String yesNo(bool v) => v ? l.yes : l.no;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Network diagnostics'),
+        title: Text(l.diagnostics),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
+            tooltip: l.refresh,
             onPressed: _load,
           ),
         ],
       ),
       body: ListView(
         children: [
-          header('Interfaces'),
-          if (_all.isEmpty) const ListTile(title: Text('No IPv4 interfaces.')),
+          header(l.diagInterfaces),
+          if (_all.isEmpty) ListTile(title: Text(l.diagNoInterfaces)),
           for (final i in _all)
             for (final a in i.addresses)
               ListTile(
                 dense: true,
                 title: Text('${i.name} · ${a.address}'),
-                subtitle: Text(_why(i.name, a.address, usable)),
+                subtitle: Text(_why(l, a.address, usable)),
                 trailing: usable.any((u) => u.address == a.address)
                     ? const Icon(Icons.check_circle_outline)
                     : null,
               ),
-          header('Discovery'),
+          header(l.diagDiscovery),
           ListTile(
             dense: true,
-            title: const Text('mDNS works on this device'),
+            title: Text(l.diagMdns),
             trailing: Text(yesNo(discovery.mdnsAvailable)),
           ),
           ListTile(
             dense: true,
-            title: const Text('Looking for devices'),
+            title: Text(l.diagBrowsing),
             trailing: Text(yesNo(discovery.isBrowsing)),
           ),
           ListTile(
             dense: true,
-            title: const Text('Announcing this device'),
+            title: Text(l.diagAdvertising),
             trailing: Text(yesNo(discovery.isAdvertising)),
           ),
           ListTile(
             dense: true,
-            title: const Text('UDP fallback'),
+            title: Text(l.diagUdp),
             trailing: Text(
               discovery.udp == null
-                  ? 'Not on this platform'
+                  ? l.diagUdpNa
                   : yesNo(discovery.udp!.isRunning),
             ),
           ),
           ListTile(
             dense: true,
-            title: const Text('Devices seen'),
+            title: Text(l.diagSeen),
             trailing: Text('${discovery.registry.peers.length}'),
           ),
-          header('Test a connection'),
+          header(l.diagTest),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
@@ -172,10 +179,10 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Address',
-                hintText: '192.168.1.10:47213',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: l.address,
+                hintText: l.addressHint,
+                border: const OutlineInputBorder(),
               ),
               onSubmitted: (_) => _test(),
             ),
@@ -185,7 +192,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
             child: FilledButton.icon(
               onPressed: _testing ? null : _test,
               icon: const Icon(Icons.network_ping),
-              label: Text(_testing ? 'Testing…' : 'Test'),
+              label: Text(_testing ? l.diagTesting : l.diagTestButton),
             ),
           ),
           if (_result != null)
@@ -206,12 +213,16 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   }
 
   /// Why an interface is used for sharing or not.
-  static String _why(String name, String address, List<LanAddress> usable) {
+  static String _why(
+    AppLocalizations l,
+    String address,
+    List<LanAddress> usable,
+  ) {
     final used = usable.where((u) => u.address == address).firstOrNull;
-    if (used != null) return 'Used for sharing (${used.kind.name})';
-    if (!InterfaceSelector.isPrivateIPv4(address)) {
-      return 'Not used: not a local-network address';
+    if (used != null) {
+      return l.diagUsed(NetworkChip.describe(l, used.kind).$2);
     }
-    return 'Not used: VPN, mobile data or virtual interface';
+    if (!InterfaceSelector.isPrivateIPv4(address)) return l.diagNotPrivate;
+    return l.diagExcluded;
   }
 }
