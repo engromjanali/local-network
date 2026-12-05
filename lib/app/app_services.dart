@@ -6,6 +6,9 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/security/device_identity.dart';
 import '../core/security/identity_store.dart';
+import '../core/storage/app_database.dart';
+import '../features/transfer/downloader.dart';
+import '../features/transfer/transfer_manager.dart';
 
 /// Everything the app needs at startup. A proper DI container comes with the
 /// full app (docs/PLAN.md §8.5); Phase 1 passes this object down.
@@ -17,6 +20,7 @@ class AppServices {
     required this.downloadsDir,
     required this.partialsDir,
     required this.pickedFilesDir,
+    required this.transfers,
   });
 
   final DeviceIdentity identity;
@@ -32,18 +36,32 @@ class AppServices {
   /// Copies of picked files that had no file path (Android content URIs).
   final Directory pickedFilesDir;
 
+  /// Download queue, retries and history.
+  final TransferManager transfers;
+
   static Future<AppServices> load() async {
     final support = await getApplicationSupportDirectory();
     final identity = await IdentityStore(support).loadOrCreate();
+    final downloadsDir = await _downloadsDir();
+    final partialsDir = Directory(p.join(support.path, 'partials'));
+    final transfers = TransferManager(
+      db: AppDatabase.open(),
+      downloader: Downloader(
+        downloadsDir: downloadsDir,
+        partialsDir: partialsDir,
+      ),
+    );
+    await transfers.init();
     return AppServices(
       identity: identity,
       deviceName: await _deviceName(),
       os: Platform.operatingSystem,
-      downloadsDir: await _downloadsDir(),
-      partialsDir: Directory(p.join(support.path, 'partials')),
+      downloadsDir: downloadsDir,
+      partialsDir: partialsDir,
       pickedFilesDir: Directory(
         p.join((await getTemporaryDirectory()).path, 'picked'),
       ),
+      transfers: transfers,
     );
   }
 

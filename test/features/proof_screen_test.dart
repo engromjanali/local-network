@@ -2,7 +2,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lan_share/app/app_services.dart';
+import 'package:drift/native.dart';
 import 'package:lan_share/core/security/device_identity.dart';
+import 'package:lan_share/core/storage/app_database.dart';
+import 'package:lan_share/features/transfer/downloader.dart';
+import 'package:lan_share/features/transfer/transfer_manager.dart';
 import 'package:lan_share/features/proof/proof_screen.dart';
 import 'package:lan_share/features/proof/receive_cubit.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +24,13 @@ void main() {
       downloadsDir: Directory(p.join(tmp.path, 'downloads')),
       partialsDir: Directory(p.join(tmp.path, 'partials')),
       pickedFilesDir: Directory(p.join(tmp.path, 'picked')),
+      transfers: TransferManager(
+        db: AppDatabase(NativeDatabase.memory()),
+        downloader: Downloader(
+          downloadsDir: Directory(p.join(tmp.path, 'downloads')),
+          partialsDir: Directory(p.join(tmp.path, 'partials')),
+        ),
+      ),
     );
   });
 
@@ -30,6 +41,14 @@ void main() {
     expect(find.textContaining(services.identity.shortCode), findsOneWidget);
     expect(find.text('Share'), findsOneWidget);
     expect(find.text('Receive'), findsOneWidget);
+    expect(find.text('Transfers'), findsOneWidget);
+  });
+
+  testWidgets('transfers tab starts empty', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProofScreen(services: services)));
+    await tester.tap(find.text('Transfers'));
+    await tester.pumpAndSettle();
+    expect(find.text('No transfers yet.'), findsOneWidget);
   });
 
   testWidgets('rejects a malformed address with a readable message', (

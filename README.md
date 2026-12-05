@@ -5,7 +5,7 @@ No cloud, no account, no internet needed.
 
 Full plan: [docs/PLAN.md](docs/PLAN.md).
 
-## Status: Phase 2 (sessions and server security)
+## Status: Phase 3 (transfer engine)
 
 Done:
 - Device identity: random device ID + self-signed EC P-256 TLS certificate, stored on first run.
@@ -32,6 +32,22 @@ Phase 2:
   (their download stops at once). "New PIN" button.
 - Device identity (private key) moved to Keychain / Android Keystore storage,
   with the Phase 1 identity migrated so security codes stay the same.
+
+Phase 3:
+- Transfer manager: queue with 3 downloads at a time, FIFO; "Download all".
+- Automatic retry when the connection drops (after 2 s, 5 s, 15 s), resuming
+  from the saved bytes; then the transfer waits as "interrupted" with Resume.
+- A damaged file (SHA-256 mismatch) is downloaded once more from zero, then
+  marked as failed; it never shows as completed.
+- Kicked / PIN expired / sharing stopped: data is kept; entering the PIN again
+  resumes every interrupted download from that sender.
+- Saved in SQLite (Drift): after an app restart unfinished downloads show as
+  interrupted; partial data older than 24 h is deleted; stray partial files are
+  cleaned up; history keeps the last 500.
+- Transfers tab: active downloads (progress, speed, time left, cancel/resume)
+  and history (open, remove, clear).
+- Fault-injection tests: a proxy cuts connections mid-download to test retry,
+  resume, cancel, corruption and restart recovery.
 
 Not yet (next phases): QR scanning UI, automatic discovery (mDNS/UDP),
 transfer queue and history, background service. See docs/PLAN.md §25.
@@ -65,6 +81,7 @@ Downloads are saved to:
 ```bash
 flutter analyze
 flutter test           # unit tests + HTTPS loopback integration tests
+dart run build_runner build   # after changing the database schema
 ```
 
 Code layout follows docs/PLAN.md §8.2: `lib/protocol` (wire DTOs),

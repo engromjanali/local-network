@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/errors/app_exception.dart';
 import '../../core/utils/filename_sanitizer.dart';
+import '../../protocol/dto/error_body.dart';
 import '../../protocol/dto/file_entry.dart';
 import '../connection/peer_client.dart';
 
@@ -28,6 +29,15 @@ class DownloadProgress {
   double get fraction => total == 0 ? 1 : received / total;
 }
 
+/// Same-name handling for finished downloads (docs/PLAN.md §14.3).
+enum ConflictPolicy {
+  /// `name (1).ext`, `name (2).ext`, ...
+  rename,
+
+  /// Replace the existing file.
+  overwrite,
+}
+
 class DownloadResult {
   const DownloadResult(this.file, {required this.verified});
 
@@ -47,6 +57,7 @@ class Downloader {
     required this.partialsDir,
     this.busyTimeout = const Duration(minutes: 5),
     this.busyDelayScale = 1.0,
+    this.conflictPolicy = ConflictPolicy.rename,
   });
 
   final Directory downloadsDir;
@@ -58,13 +69,74 @@ class Downloader {
   /// Multiplies the sender's Retry-After (tests use a small value).
   final double busyDelayScale;
 
+  /// What to do when a file with the same name already exists.
+  ConflictPolicy conflictPolicy;
+
   Future<DownloadResult> download(
     PeerClient client,
     FileEntry entry, {
     void Function(DownloadProgress)? onProgress,
+    void Function()? onVerifying,
     bool Function()? isCancelled,
     bool verify = true,
   }) async {
+    try {
+      return await _download(
+        client,
+        entry,
+        onProgress,
+        onVerifying,
+        isCancelled,
+        verify,
+      );
+    } on AppException catch (e) {
+      // 416: our partial is longer than the sender's file. Start over once.
+      if (e.code != ErrorCodes.rangeInvalid) rethrow;
+      await deletePartial(entry.id);
+      return _download(
+        client,
+        entry,
+        onProgress,
+        onVerifying,
+        isCancelled,
+        verify,
+      );
+    }
+  }
+
+  /// Removes any partial data kept for [fileId].
+  Future<void> deletePartial(String fileId) =>
+      _discard(_partialFor(fileId), _metaFor(fileId));
+
+  /// Bytes already downloaded for [fileId] (0 if none).
+  Future<int> partialLength(String fileId) async {
+    final partial = _partialFor(fileId);
+    return await partial.exists() ? partial.length() : 0;
+  }
+
+  File _partialFor(String fileId) =>
+      File(p.join(partialsDir.path, '${_safeId(fileId)}.partial'));
+
+  File _metaFor(String fileId) => File('${_partialFor(fileId).path}.etag');
+
+  /// File IDs that have partial data on disk.
+  Future<List<String>> partialFileIds() async {
+    if (!await partialsDir.exists()) return const [];
+    return [
+      await for (final e in partialsDir.list())
+        if (e is File && e.path.endsWith('.partial'))
+          p.basenameWithoutExtension(e.path),
+    ];
+  }
+
+  Future<DownloadResult> _download(
+    PeerClient client,
+    FileEntry entry,
+    void Function(DownloadProgress)? onProgress,
+    void Function()? onVerifying,
+    bool Function()? isCancelled,
+    bool verify,
+  ) async {
     await partialsDir.create(recursive: true);
     await downloadsDir.create(recursive: true);
     final partial = File(
@@ -171,6 +243,7 @@ class Downloader {
     }
 
     hasher.close();
+    onVerifying?.call();
     final actual = digestSink.value.toString();
     var verified = false;
     if (verify) {
@@ -185,7 +258,7 @@ class Downloader {
       verified = true;
     }
 
-    final target = await _uniqueTarget(entry.name);
+    final target = await _target(entry.name);
     final done = await partial.rename(target.path);
     if (await meta.exists()) await meta.delete();
     return DownloadResult(done, verified: verified);
@@ -234,9 +307,13 @@ class Downloader {
     }
   }
 
-  Future<File> _uniqueTarget(String rawName) async {
+  Future<File> _target(String rawName) async {
     final name = FilenameSanitizer.sanitize(rawName);
     var candidate = File(p.join(downloadsDir.path, name));
+    if (conflictPolicy == ConflictPolicy.overwrite) {
+      if (await candidate.exists()) await candidate.delete();
+      return candidate;
+    }
     var n = 1;
     while (await candidate.exists()) {
       candidate = File(

@@ -1,14 +1,16 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:open_filex/open_filex.dart';
 
 import '../../app/app_services.dart';
 import '../../core/security/fingerprint.dart';
 import '../../core/utils/formatters.dart';
 import '../../protocol/dto/file_entry.dart';
 import 'host_cubit.dart';
+import '../transfer/transfer.dart';
 import 'receive_cubit.dart';
+import 'transfers_cubit.dart';
+import 'transfers_tab.dart';
 
 /// Phase 1 "network proof" screen (docs/PLAN.md §25): share files from one
 /// device, connect to it by IP from another, download over HTTPS.
@@ -23,9 +25,10 @@ class ProofScreen extends StatelessWidget {
       providers: [
         BlocProvider(create: (_) => HostCubit(services)),
         BlocProvider(create: (_) => ReceiveCubit(services)),
+        BlocProvider(create: (_) => TransfersCubit(services.transfers)),
       ],
       child: DefaultTabController(
-        length: 2,
+        length: 3,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('LanShare · network test'),
@@ -33,6 +36,7 @@ class ProofScreen extends StatelessWidget {
               tabs: [
                 Tab(icon: Icon(Icons.upload_file), text: 'Share'),
                 Tab(icon: Icon(Icons.download), text: 'Receive'),
+                Tab(icon: Icon(Icons.swap_vert), text: 'Transfers'),
               ],
             ),
           ),
@@ -40,6 +44,7 @@ class ProofScreen extends StatelessWidget {
             children: [
               _ShareTab(services: services),
               const _ReceiveTab(),
+              const TransfersTab(),
             ],
           ),
         ),
@@ -354,8 +359,17 @@ class _ReceiveTabState extends State<_ReceiveTab> {
                     "This device isn't sharing anything right now. Pull to refresh.",
                   ),
                 ),
+              if (state.files.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: cubit.downloadAll,
+                    icon: const Icon(Icons.download_for_offline_outlined),
+                    label: const Text('Download all'),
+                  ),
+                ),
               for (final f in state.files)
-                _FileTile(entry: f, download: state.downloads[f.id]),
+                _FileTile(entry: f, transfer: state.transfers[f.id]),
             ],
           ),
         );
@@ -365,70 +379,33 @@ class _ReceiveTabState extends State<_ReceiveTab> {
 }
 
 class _FileTile extends StatelessWidget {
-  const _FileTile({required this.entry, required this.download});
+  const _FileTile({required this.entry, required this.transfer});
 
   final FileEntry entry;
-  final FileDownloadState? download;
+  final Transfer? transfer;
 
   @override
   Widget build(BuildContext context) {
+    final t = transfer;
     final cubit = context.read<ReceiveCubit>();
-    final d = download;
-    final theme = Theme.of(context);
-    Widget trailing;
-    String subtitle = Formatters.bytes(entry.size);
-    switch (d?.status ?? DownloadStatus.idle) {
-      case DownloadStatus.idle:
-        trailing = IconButton(
+    final transfers = context.read<TransfersCubit>();
+    if (t == null || t.status == TransferStatus.cancelled) {
+      return ListTile(
+        leading: Icon(iconFor(entry.mimeType)),
+        title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(Formatters.bytes(entry.size)),
+        trailing: IconButton(
           icon: const Icon(Icons.download),
           tooltip: 'Download',
-          onPressed: () => cubit.download(entry),
-        );
-      case DownloadStatus.running:
-        final p = d!.progress;
-        if (p != null && p.waiting) {
-          subtitle = 'Sender is busy. Waiting for a free slot…';
-        } else if (p != null) {
-          subtitle =
-              '${Formatters.bytes(p.received)} / ${Formatters.bytes(p.total)} · '
-              '${Formatters.speed(p.bytesPerSecond)}';
-        }
-        trailing = IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: 'Cancel',
-          onPressed: () => cubit.cancel(entry.id),
-        );
-      case DownloadStatus.done:
-        subtitle = d!.verified ? 'Downloaded · verified' : 'Downloaded';
-        trailing = IconButton(
-          icon: const Icon(Icons.open_in_new),
-          tooltip: 'Open',
-          onPressed: () => OpenFilex.open(d.file!.path),
-        );
-      case DownloadStatus.failed:
-        subtitle = d!.error ?? 'Download failed';
-        trailing = IconButton(
-          icon: const Icon(Icons.refresh),
-          tooltip: 'Try again',
-          onPressed: () => cubit.download(entry),
-        );
-    }
-    return Column(
-      children: [
-        ListTile(
-          leading: const Icon(Icons.insert_drive_file_outlined),
-          title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            subtitle,
-            style: d?.status == DownloadStatus.failed
-                ? TextStyle(color: theme.colorScheme.error)
-                : null,
-          ),
-          trailing: trailing,
+          onPressed: () => cubit.download([entry]),
         ),
-        if (d?.status == DownloadStatus.running)
-          LinearProgressIndicator(value: d!.progress?.fraction),
-      ],
+      );
+    }
+    return TransferTile(
+      transfer: t,
+      onCancel: () => transfers.cancel(t.id),
+      onResume: () => transfers.resume(t.id),
+      onRetry: () => cubit.download([entry]),
     );
   }
 }
