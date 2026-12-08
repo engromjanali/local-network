@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.lanshare.lan_share"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
