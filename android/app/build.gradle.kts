@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.lanshare.lan_share"
+    namespace = "com.goraso.sharepaper"
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.lanshare.lan_share"
+        applicationId = "com.goraso.sharepaper"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

@@ -1,4 +1,4 @@
-package com.lanshare.lan_share
+package com.goraso.sharepaper
 
 import io.flutter.embedding.android.FlutterActivity
 
